@@ -38,6 +38,7 @@
   .sideBtns{display:flex;flex-direction:column;gap:8px}
   .sideBtns button{width:84px;height:34px;font-size:13px;white-space:nowrap;color:#fff;background:linear-gradient(180deg,#7b5cff,#4a2fb8);border:2px solid rgba(255,255,255,.6)}
   #rescueBtn{display:none;background:linear-gradient(180deg,#ff8ab0,#e91e63)}
+  #autoBtn.on{background:linear-gradient(180deg,#69f0ae,#00a152);border-color:#eafff2;color:#06351b}
   #hint{position:absolute;bottom:calc(env(safe-area-inset-bottom,0px) + 96px);left:14px;right:14px;text-align:center;font-size:11.5px;line-height:1.55;text-shadow:0 1px 3px #000;z-index:4;pointer-events:none;color:#eaf2ff;background:rgba(20,10,50,.45);border-radius:12px;padding:5px 10px}
   .popup{position:absolute;left:16px;right:16px;z-index:7;font-weight:900;text-align:center;white-space:nowrap;color:#ffd700;text-shadow:0 2px 0 #a86e00,0 0 10px rgba(255,180,0,.8);pointer-events:none;animation:popUp 1.1s ease-out forwards}
   @keyframes popUp{0%{transform:translateY(0) scale(.7);opacity:0}20%{opacity:1;transform:translateY(-14px) scale(1.15)}100%{transform:translateY(-70px) scale(1);opacity:0}}
@@ -86,12 +87,13 @@
 
 <div id="feverText">🔥 フィーバー！ 🔥</div>
 <div id="toast"></div>
-<div id="version">v11</div>
-<div id="hint">落としたい場所をタップ！奥のチェッカーを通るとスロットが回るよ<br>手前から落ちたらゲット、横から落ちたら没収だよ<br>ピンクコインは3枚分、銀コインは1枚分だよ</div>
+<div id="version">v12</div>
+<div id="hint">落としたい場所をタップ！奥のチェッカーを通るとスロットが回るよ<br>手前から落ちたらゲット、横から落ちたら没収だよ<br>ピンクコインは3枚分、銀コインは1枚分だよ。「自動投入」で連続投入もできるよ</div>
 
 <div class="controls">
   <button id="dropBtn">🪙 コイン投入</button>
   <div class="sideBtns">
+    <button id="autoBtn">▶ 自動投入</button>
     <button id="shopBtn">🛠 強化</button>
     <button id="soundBtn">🔊 音ON</button>
     <button id="rescueBtn">🎁 補充</button>
@@ -320,18 +322,32 @@ var upShelfMesh = makeShelf(0.955, 1.34, 0x8d5a2b, 0xffd700);
 var lowShelfMesh = makeShelf(-0.045, 2.54, 0x6d4c2f, 0x00e5ff);
 upShelfMesh.position.z = UP_PUSHER_Z + UP_SHELF_OFF;
 lowShelfMesh.position.z = LOW_PUSHER_Z + LOW_SHELF_OFF;
-// 上段プッシャー裏の斜めカバー。プッシャーが前に出ると裏に溝ができ、
-// コインが入り込むと後退しても届かず溜まってしまうため、奥の壁（z=-6.3）から
-// プッシャー前面の最前位置（z=-2.07）の少し手前（z=-2.0）まで斜面で塞ぐ。
-// 落としたコインは斜面を滑ってプッシャーの前に落ちる。
-var UP_COVER_ANGLE = Math.atan2(1.3, 4.3); // 前端(z=-2.0,y=2.35)〜後端(z=-6.3,y=3.65)
-var upCoverMesh = new THREE.Mesh(new THREE.BoxGeometry(9.7, 0.1, 4.49),
-  new THREE.MeshStandardMaterial({color:0xff8a50, roughness:0.45, metalness:0.15,
-    emissive:0xff7043, emissiveIntensity:0.18, transparent:true, opacity:0.94}));
-upCoverMesh.position.set(0, 3.0, -4.15);
-upCoverMesh.rotation.x = UP_COVER_ANGLE;
-upCoverMesh.castShadow = true; upCoverMesh.receiveShadow = true;
-scene.add(upCoverMesh);
+// 上段プッシャーの背板（プッシャーと一緒に前後する急な斜面）。
+// v11の固定カバーは傾斜が緩く（約17°）投入位置の真下にあったため、
+// 落としたコインが板の上に乗って止まってしまった。
+// 背板は約32°の急斜面で、前端はプッシャー本体に埋め込んで裏の溝を塞ぎ、
+// 後端は背面パネルの中へ滑り込む。投入位置（z=-3.0）は背板前端より
+// 手前にあるため、落としたコインが板に乗ることはほぼなく、
+// 万一乗っても急斜面を滑ってプッシャーの前へ落ちる。
+var UP_BACK_ANGLE = 0.56; // 約32°
+var UP_BACK_OFF_Z = -2.0, UP_BACK_Y = 2.8; // プッシャー中心からのずれ／中心の高さ
+var upBackMesh = new THREE.Group();
+var upBackPlate = new THREE.Mesh(new THREE.BoxGeometry(9.7, 0.1, 3.8),
+  new THREE.MeshStandardMaterial({color:0xe65100, roughness:0.45, metalness:0.15,
+    emissive:0xbf360c, emissiveIntensity:0.25}));
+upBackPlate.castShadow = true; upBackPlate.receiveShadow = true;
+upBackMesh.add(upBackPlate);
+for (var bi = 0; bi < 4; bi++){
+  var backBar = new THREE.Mesh(new THREE.BoxGeometry(9.7, 0.04, 0.18),
+    new THREE.MeshStandardMaterial({color:0xffd700, emissive:0xffd700, emissiveIntensity:0.5, roughness:0.4}));
+  backBar.position.set(0, 0.07, -1.35 + bi * 0.9);
+  upBackMesh.add(backBar);
+}
+upBackMesh.position.set(0, UP_BACK_Y, UP_PUSHER_Z + UP_BACK_OFF_Z);
+upBackMesh.rotation.x = UP_BACK_ANGLE;
+scene.add(upBackMesh);
+// 背板が背面パネルへ滑り込む開口部（暗い帯で継ぎ目を隠す）
+box(10.2, 1.3, 0.12, 0x1a0533, 0, 3.25, -6.32);
 
 // 投入口
 var chute = new THREE.Group();
@@ -399,12 +415,12 @@ function makePusherBody(hy, y, z){
 }
 var upPusherBody = makePusherBody(0.55, 1.55, UP_PUSHER_Z);
 var lowPusherBody = makePusherBody(0.5, 0.5, LOW_PUSHER_Z);
-// 上段プッシャー裏カバーの物理（見た目の斜面と一致させる）
-var upCoverBody = new CANNON.Body({mass:0, material:floorMat});
-upCoverBody.addShape(new CANNON.Box(new CANNON.Vec3(4.85, 0.05, 2.245)));
-upCoverBody.position.set(0, 3.0, -4.15);
-upCoverBody.quaternion.setFromAxisAngle(new CANNON.Vec3(1,0,0), UP_COVER_ANGLE);
-world.addBody(upCoverBody);
+// 上段プッシャー背板の物理（見た目の急斜面と一致させ、プッシャーと一緒に動く）
+var upBackBody = new CANNON.Body({mass:0, material:floorMat, type:CANNON.Body.KINEMATIC});
+upBackBody.addShape(new CANNON.Box(new CANNON.Vec3(4.85, 0.05, 1.9)));
+upBackBody.position.set(0, UP_BACK_Y, UP_PUSHER_Z + UP_BACK_OFF_Z);
+upBackBody.quaternion.setFromAxisAngle(new CANNON.Vec3(1,0,0), UP_BACK_ANGLE);
+world.addBody(upBackBody);
 
 // ---------- コイン ----------
 var MAX_COINS = 220; // 盤上コイン上限（超えた分は価値を所持コインに返還する）
@@ -526,7 +542,7 @@ function removeCoin(coin){
       var y = Math.max(z < -0.9 ? 1.12 : 0.12, Math.min(4.5, d.y));
       // 上段プッシャーの裏（後退しても前面が届かない奥）に保存されていたコインは、
       // プッシャーの可動域内へ戻して再び押し出されるようにする
-      if (z < -5.0 && y <= 2.2){ z = -3.3; y = 1.35; }
+      if (z < -4.7 && y <= 2.2){ z = -3.3; y = 1.35; }
       var c = spawnCoin(x, y, z, kind);
       var q = new CANNON.Quaternion(
         isFinite(d.qx) ? d.qx : 0, isFinite(d.qy) ? d.qy : 0,
@@ -720,6 +736,48 @@ renderer.domElement.addEventListener('pointermove', function(e){
   if (e.pointerType === 'mouse') targetX = tapToDropX(e.clientX, e.clientY);
 });
 
+// 自動投入: オンにすると投入クールダウンに合わせて落とし続ける。
+// 位置はチェッカー狙いを中心に、最後にタップした位置付近と左右ランダムを混ぜ、
+// 同じ場所に積み上がりすぎないよう前回と近い位置は避ける。
+var autoBtn = document.getElementById('autoBtn');
+var autoDrop = false, lastAutoX = null;
+function setAutoDrop(on){
+  autoDrop = on;
+  autoBtn.textContent = on ? '⏸ 自動ON' : '▶ 自動投入';
+  autoBtn.classList.toggle('on', on);
+}
+autoBtn.addEventListener('click', function(){
+  if (!autoDrop && save.balance <= 0){ toast('コインがないよ。🎁補充を使ってね'); return; }
+  setAutoDrop(!autoDrop);
+  toast(autoDrop ? '▶ 自動投入スタート！' : '⏸ 自動投入を止めたよ');
+});
+function autoDropX(){
+  var x, tries = 0;
+  do {
+    var r = Math.random();
+    if (r < 0.6) x = CHECKER_XS[Math.floor(Math.random() * CHECKER_XS.length)];
+    else if (r < 0.85) x = targetX + (Math.random() - 0.5) * 3;
+    else x = (Math.random() - 0.5) * 7;
+    x = Math.max(-DROP_X_MAX, Math.min(DROP_X_MAX, x));
+    tries++;
+  } while (lastAutoX !== null && Math.abs(x - lastAutoX) < 0.9 && tries < 6);
+  lastAutoX = x;
+  return x;
+}
+setInterval(function(){
+  if (!autoDrop) return;
+  if (save.balance <= 0){
+    setAutoDrop(false);
+    toast('コインがなくなったので自動投入を止めたよ');
+    refreshHud();
+    return;
+  }
+  if (shop.style.display === 'flex') return; // 強化画面を開いている間は止める
+  if (performance.now() - lastDropAt < dropCooldown()) return;
+  targetX = autoDropX();
+  dropCoin();
+}, 90);
+
 // 救済補充
 rescueBtn.addEventListener('click', function(){
   var now = Date.now();
@@ -833,6 +891,9 @@ function stepPhysics(h){
   var upZ = UP_PUSHER_Z + Math.sin(phase) * upPusherAmp() * (1 + (ampBoost - 1) * 0.5);
   upPusherBody.velocity.set(0, 0, (upZ - upPusherBody.position.z) / h);
   upPusherBody.position.z = upZ;
+  // 背板もプッシャーと一緒に動かす（裏の溝を常に塞ぐ）
+  upBackBody.velocity.set(0, 0, upPusherBody.velocity.z);
+  upBackBody.position.z = upZ + UP_BACK_OFF_Z;
   var lowZ = LOW_PUSHER_Z + Math.sin(phase + Math.PI) * lowPusherAmp() * ampBoost;
   lowPusherBody.velocity.set(0, 0, (lowZ - lowPusherBody.position.z) / h);
   lowPusherBody.position.z = lowZ;
@@ -876,6 +937,7 @@ function animate(){
   if (physAcc > PHYS_H) physAcc = 0; // 追いつけない分は捨ててスパイラルを防ぐ
   // プッシャーと棚板の見た目を物理位置に合わせる
   upPusherMesh.position.z = upPusherBody.position.z;
+  upBackMesh.position.z = upBackBody.position.z;
   lowPusherMesh.position.z = lowPusherBody.position.z;
   upShelfMesh.position.z = upPusherBody.position.z + UP_SHELF_OFF;
   lowShelfMesh.position.z = lowPusherBody.position.z + LOW_SHELF_OFF;
@@ -907,7 +969,7 @@ function animate(){
       c.prevY = p.y;
     }
     // 万一上段プッシャーの裏の奥（後退しても届かない場所）に入ったら前に戻す
-    if (p.y > 0.75 && p.y < 2.2 && p.z < -5.15){
+    if (p.y > 0.75 && p.y < 2.2 && p.z < -4.7){
       p.z = -3.3; p.y = 1.5;
       c.body.velocity.set(0, 0, 0.5); c.body.angularVelocity.set(0,0,0); c.body.wakeUp();
     }
