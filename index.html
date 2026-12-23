@@ -87,7 +87,7 @@
 
 <div id="feverText">🔥 フィーバー！ 🔥</div>
 <div id="toast"></div>
-<div id="version">v12</div>
+<div id="version">v13</div>
 <div id="hint">落としたい場所をタップ！奥のチェッカーを通るとスロットが回るよ<br>手前から落ちたらゲット、横から落ちたら没収だよ<br>ピンクコインは3枚分、銀コインは1枚分だよ。「自動投入」で連続投入もできるよ</div>
 
 <div class="controls">
@@ -154,9 +154,12 @@ var UPGRADES = [
 ];
 function upCost(up){ return Math.round(up.base * Math.pow(1.8, save.upgrades[up.id])); }
 function dropCooldown(){ return Math.max(180, 650 - save.upgrades.speed * 90); }
-function upPusherAmp(){ return 1.08 + save.upgrades.power * 0.05; }
-function lowPusherAmp(){ return 1.28 + save.upgrades.power * 0.05; }
-function pusherSpeed(){ return Math.PI + save.upgrades.power * 0.12; } // 周期約2秒
+// 強化で振幅・速度が増えすぎると、棚板が手前の縁を越えたり
+// 後退時に段差の奥へ引っ込みすぎたりして動きがおかしくなるため、
+// 伸びを抑え、ampBoost込みの実効振幅にも上限を設ける（stepPhysics参照）
+function upPusherAmp(){ return 1.08 + save.upgrades.power * 0.025; }
+function lowPusherAmp(){ return 1.28 + save.upgrades.power * 0.025; }
+function pusherSpeed(){ return Math.PI + Math.min(0.3, save.upgrades.power * 0.06); } // 周期約2秒
 function feverDuration(){ return 18 + save.upgrades.fever * 6; }
 
 // ---------- 音 ----------
@@ -317,9 +320,10 @@ function makeShelf(y, depth, color, stripe){
   g.position.set(0, y, 0);
   scene.add(g); return g;
 }
-var UP_SHELF_OFF = 0.85, LOW_SHELF_OFF = 1.35; // プッシャー中心からの棚板中心のずれ
+var UP_SHELF_OFF = 0.85, LOW_SHELF_OFF = 1.18; // プッシャー中心からの棚板中心のずれ
 var upShelfMesh = makeShelf(0.955, 1.34, 0x8d5a2b, 0xffd700);
-var lowShelfMesh = makeShelf(-0.045, 2.54, 0x6d4c2f, 0x00e5ff);
+// 下段棚板は短くし、最大振幅でも前端が手前の縁（z=3.95）を越えないようにする
+var lowShelfMesh = makeShelf(-0.045, 2.2, 0x6d4c2f, 0x00e5ff);
 upShelfMesh.position.z = UP_PUSHER_Z + UP_SHELF_OFF;
 lowShelfMesh.position.z = LOW_PUSHER_Z + LOW_SHELF_OFF;
 // 上段プッシャーの背板（プッシャーと一緒に前後する急な斜面）。
@@ -852,6 +856,7 @@ var physTime = 0;     // 物理時間。プッシャーの位相はこれで決�
 var physAcc = 0;      // 物理ステップのアキュムレータ
 var wakeTimer = 0;
 var ampBoost = 1;     // 山が薄いときのプッシャー振幅ブースト（滑らかに追従）
+var pusherPhase = 0;  // 位相は積分する（速度が変わっても位置が飛ばないように）
 var PHYS_H = 1/60;
 // ロード直後に眠らせている復元コインか（wakeAtは物理時間）
 function isHeld(c){ return c.restored && physTime < c.wakeAt; }
@@ -887,14 +892,21 @@ function stepPhysics(h){
   // 山が薄いときはプッシャーの押しを少し強める（急変しないよう滑らかに）
   var targetBoost = coins.length < 90 ? 1.18 : (coins.length < 120 ? 1.08 : 1);
   ampBoost += (targetBoost - ampBoost) * Math.min(1, h * 0.6);
-  var phase = physTime * pusherSpeed();
-  var upZ = UP_PUSHER_Z + Math.sin(phase) * upPusherAmp() * (1 + (ampBoost - 1) * 0.5);
+  // 位相は physTime*speed ではなく積分する。強化で速度が変わった瞬間に
+  // 位相が飛んでプッシャーが瞬間移動するのを防ぐため
+  pusherPhase += h * pusherSpeed();
+  var phase = pusherPhase;
+  // ampBoost込みの実効振幅に上限を設ける（Lv3＋薄い山で下段1.69まで
+  // 増え、棚板が縁を越え・後退時に段差の奥へ引っ込んでいた）
+  var upAmp = Math.min(1.2, upPusherAmp() * (1 + (ampBoost - 1) * 0.5));
+  var lowAmp = Math.min(1.42, lowPusherAmp() * ampBoost);
+  var upZ = UP_PUSHER_Z + Math.sin(phase) * upAmp;
   upPusherBody.velocity.set(0, 0, (upZ - upPusherBody.position.z) / h);
   upPusherBody.position.z = upZ;
   // 背板もプッシャーと一緒に動かす（裏の溝を常に塞ぐ）
   upBackBody.velocity.set(0, 0, upPusherBody.velocity.z);
   upBackBody.position.z = upZ + UP_BACK_OFF_Z;
-  var lowZ = LOW_PUSHER_Z + Math.sin(phase + Math.PI) * lowPusherAmp() * ampBoost;
+  var lowZ = LOW_PUSHER_Z + Math.sin(phase + Math.PI) * lowAmp;
   lowPusherBody.velocity.set(0, 0, (lowZ - lowPusherBody.position.z) / h);
   lowPusherBody.position.z = lowZ;
   shelfTransport(h);
