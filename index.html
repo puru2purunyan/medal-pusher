@@ -82,7 +82,7 @@
 
 <div id="feverText">🔥 フィーバー！ 🔥</div>
 <div id="toast"></div>
-<div id="hint">投入口が左右に動くよ。タイミングよくタップ！<br>手前から落ちたらゲット、横から落ちたら没収だよ</div>
+<div id="hint">落としたい場所をタップ！その奥にコインが落ちるよ<br>手前から落ちたらゲット、横から落ちたら没収だよ</div>
 
 <div class="controls">
   <button id="dropBtn">🪙 コイン投入</button>
@@ -370,7 +370,7 @@ window.addEventListener('pagehide', persist);
 
 // ---------- ゲーム状態 ----------
 var feverUntil = 0, slotCounter = 0, slotSpinning = false;
-var lastDropAt = 0, chuteX = 0;
+var lastDropAt = 0, chuteX = 0, targetX = 0; // targetX=最後にタップした落下位置（初期は中央）
 var balanceEl = document.getElementById('balance');
 var totalEl = document.getElementById('total');
 var feverBar = document.getElementById('feverBar');
@@ -478,21 +478,43 @@ function spinSlot(){
   }, 80);
 }
 
-// コイン投入
+// コイン投入（タップした位置の左右に対応する、台の奥の方へ落とす）
+var DROP_Z = -2.1;        // 落下位置の奥行き（プッシャーの手前あたり）
+var DROP_X_MAX = 4.3;     // 台の幅（壁の内側±5）からコイン半径分を引いた上限
+var raycaster = new THREE.Raycaster();
+function tapToDropX(clientX, clientY){
+  // カメラからタップ位置へレイを飛ばし、落下ラインの面（z=DROP_Z）との交点のxを使う
+  var ndc = new THREE.Vector2((clientX / innerWidth) * 2 - 1, -(clientY / innerHeight) * 2 + 1);
+  camera.updateMatrixWorld();
+  raycaster.setFromCamera(ndc, camera);
+  var o = raycaster.ray.origin, d = raycaster.ray.direction;
+  if (Math.abs(d.z) < 1e-6) return targetX;
+  var x = o.x + d.x * ((DROP_Z - o.z) / d.z);
+  return Math.max(-DROP_X_MAX, Math.min(DROP_X_MAX, x));
+}
 function dropCoin(){
   var now = performance.now();
   if (now - lastDropAt < dropCooldown()) return;
   if (save.balance <= 0){ toast('コインがないよ。🎁補充を使ってね'); return; }
   lastDropAt = now;
   save.balance -= 1; save.totalDropped += 1;
-  var c = spawnCoin(chuteX, 4.05, -2.1);
+  chuteX = targetX; // 投入口も落下位置に合わせる
+  var c = spawnCoin(targetX, 4.05, DROP_Z);
   c.body.velocity.set(0, -1.5, 0.4);
   dropSound();
   persist(); refreshHud();
 }
+// ボタンは最後にタップした位置（なければ中央）から落とす
 dropBtn.addEventListener('click', dropCoin);
-// 画面タップでも投入（ボタン・ショップ以外）
-renderer.domElement.addEventListener('pointerdown', function(e){ dropCoin(); });
+// 画面タップで、その位置の奥へ投入（ボタン・ショップ等のUIはcanvasの上にあるため誤判定しない）
+renderer.domElement.addEventListener('pointerdown', function(e){
+  targetX = tapToDropX(e.clientX, e.clientY);
+  dropCoin();
+});
+// マウスを動かすと投入口が狙い位置に追従する（落とさない）
+renderer.domElement.addEventListener('pointermove', function(e){
+  if (e.pointerType === 'mouse') targetX = tapToDropX(e.clientX, e.clientY);
+});
 
 // 救済補充
 rescueBtn.addEventListener('click', function(){
@@ -562,8 +584,9 @@ function animate(){
   var dt = Math.min(clock.getDelta(), 0.05);
   elapsed += dt;
 
-  // 投入口の左右移動
-  chuteX = Math.sin(elapsed * 1.15) * 3.9;
+  // 投入口はタップ位置（targetX）へ滑らかに追従する
+  chuteX += (targetX - chuteX) * Math.min(1, dt * 14);
+  if (Math.abs(targetX - chuteX) < 0.01) chuteX = targetX;
   chute.position.x = chuteX;
   chute.position.y = 4.6 + Math.sin(elapsed*2.2)*0.07;
   guide.position.x = chuteX;
