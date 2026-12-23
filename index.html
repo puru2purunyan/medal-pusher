@@ -86,8 +86,8 @@
 
 <div id="feverText">🔥 フィーバー！ 🔥</div>
 <div id="toast"></div>
-<div id="version">v9</div>
-<div id="hint">落としたい場所をタップ！奥のチェッカーを通るとスロットが回るよ<br>手前から落ちたらゲット、横から落ちたら没収だよ</div>
+<div id="version">v10</div>
+<div id="hint">落としたい場所をタップ！奥のチェッカーを通るとスロットが回るよ<br>手前から落ちたらゲット、横から落ちたら没収だよ<br>ピンクコインは3枚分、銀コインは1枚分だよ</div>
 
 <div class="controls">
   <button id="dropBtn">🪙 コイン投入</button>
@@ -269,7 +269,8 @@ loseLabelL.position.set(-4.45, 1.35, 3.3);
 var loseLabelR = makeLabel('没収', 'rgba(198,20,50,.92)', '#fff');
 loseLabelR.position.set(4.45, 1.35, 3.3);
 var getLabel = makeLabel('ゲット', 'rgba(230,150,0,.92)', '#fff');
-getLabel.position.set(0, 0.05, 4.55);
+// 山が高くても埋もれないよう、手前の縁より高く・少し手前に浮かせる
+getLabel.position.set(0, 1.05, 4.45);
 // 獲得トレイ（手前）
 box(10.4, 0.4, 1.6, 0xffb300, 0, -1.5, 5.1, {emissive:0x885500, ei:0.4});
 
@@ -461,7 +462,8 @@ function spawnCoin(x, y, z, kind){
   body.quaternion.setFromAxisAngle(new CANNON.Vec3(0,1,0), Math.random()*Math.PI); // ほぼ水平に落とす
   world.addBody(body);
   var coin = {id:++coinSeq, mesh:mesh, body:body, kind:kind,
-              value: big ? 10 : (kind === 'pink' ? 3 : 1), born:performance.now(), checker:false, prevY:y, collected:false};
+              value: big ? 10 : (kind === 'pink' ? 3 : 1), born:performance.now(), checker:false, prevY:y, collected:false,
+              restored:false, wakeAt:0};
   coins.push(coin);
   updateBoardCount();
   scheduleBoardSave();
@@ -513,7 +515,16 @@ function removeCoin(coin){
       c.mesh.quaternion.set(q.x, q.y, q.z, q.w);
       c.body.velocity.set(0,0,0);
       c.body.angularVelocity.set(0,0,0);
-      if (y <= 2.2) c.body.sleep();
+      if (y <= 2.2){
+        c.body.sleep();
+        // ロード直後の大崩落防止: 復元コインはしばらく眠らせ、
+        // プッシャーに近いコインから段階的に起こす（手前の縁ほど遅く）。
+        // 物理時間（physTime）で wakeAt を過ぎたら通常通り動く。
+        c.restored = true;
+        var pusherFront = (z < -0.9 ? UP_PUSHER_Z : LOW_PUSHER_Z) + 0.45;
+        var dist = Math.max(0, z - pusherFront);
+        c.wakeAt = Math.min(14, 1 + dist * 3);
+      }
     });
   } else {
     structuredPile();
@@ -613,7 +624,7 @@ function spinSlot(){
   var luck = save.upgrades.luck;
   var result;
   var r = Math.random();
-  var jackpotP = 0.0018 + luck*0.0006, pairP = 0.05 + luck*0.01;
+  var jackpotP = 0.0018 + luck*0.0006, pairP = 0.07 + luck*0.01;
   if (r < jackpotP) result = ['7️⃣','7️⃣','7️⃣'];
   else if (r < jackpotP + pairP){ var s = SLOT_SYMBOLS[Math.floor(Math.random()*4)]; result = [s,s,SLOT_SYMBOLS[Math.floor(Math.random()*5)]]; }
   else { // ハズレは3つとも違う絵柄にする（偶然ペアにならないように）
@@ -761,21 +772,32 @@ var elapsed = 0;      // 見た目用（投入口・カメラ）
 var physTime = 0;     // 物理時間。プッシャーの位相はこれで決める
 var physAcc = 0;      // 物理ステップのアキュムレータ
 var wakeTimer = 0;
+var ampBoost = 1;     // 山が薄いときのプッシャー振幅ブースト（滑らかに追従）
 var PHYS_H = 1/60;
+// ロード直後に眠らせている復元コインか（wakeAtは物理時間）
+function isHeld(c){ return c.restored && physTime < c.wakeAt; }
 // 棚板の搬送: プッシャーが前進する間、棚板の上（奥側）のコインを摩擦で運ぶ分を
 // 速度として与える。壁で押すだけでは密な山が固まって力が伝わらないため。
 // 前列（縁の近く）は直接運ばず、山の連鎖で崩れ落ちる形にする。
 function shelfTransport(h){
-  var scale = Math.max(0.25, Math.min(1, (170 - coins.length) / 60));
-  var accel = 0.8 * scale;
+  // 盤上が密なほど搬送を弱め、薄いほど強める（テンポが止まらないように）
+  var scale = Math.max(0.25, Math.min(1, (175 - coins.length) / 70));
+  var thinBoost = coins.length < 110 ? 1 + (110 - coins.length) / 110 * 0.7 : 1;
+  // 開始直後は弱めに立ち上げ、無投入での大崩落を抑える（約12秒で通常に）
+  var ramp = 0.2 + 0.8 * Math.min(1, physTime / 12);
+  var accel = 0.8 * scale * thinBoost * ramp;
+  // 山が薄いときは搬送ゾーンも少し手前まで広げる
+  var lowFront = coins.length < 110 ? 2.9 : 2.3;
+  var upFront = coins.length < 110 ? -1.4 : -1.7;
   var lowV = lowPusherBody.velocity.z, upV = upPusherBody.velocity.z;
   if (lowV <= 0.2 && upV <= 0.2) return;
   for (var i = 0; i < coins.length; i++){
     var c = coins[i], p = c.body.position;
-    if (p.y < 0.75 && p.z > -0.9 && p.z < 2.3 && lowV > 0.2){
+    if (isHeld(c)) continue; // 眠らせている復元コインは運ばない・起こさない
+    if (p.y < 0.75 && p.z > -0.9 && p.z < lowFront && lowV > 0.2){
       c.body.wakeUp();
       c.body.velocity.z += accel * h * Math.min(1, lowV / 2);
-    } else if (p.y >= 0.75 && p.y < 2.2 && p.z < -1.7 && p.z > -6 && upV > 0.2){
+    } else if (p.y >= 0.75 && p.y < 2.2 && p.z < upFront && p.z > -6 && upV > 0.2){
       c.body.wakeUp();
       c.body.velocity.z += accel * 0.8 * h * Math.min(1, upV / 2);
     }
@@ -783,20 +805,27 @@ function shelfTransport(h){
 }
 function stepPhysics(h){
   physTime += h;
+  // 山が薄いときはプッシャーの押しを少し強める（急変しないよう滑らかに）
+  var targetBoost = coins.length < 90 ? 1.18 : (coins.length < 120 ? 1.08 : 1);
+  ampBoost += (targetBoost - ampBoost) * Math.min(1, h * 0.6);
   var phase = physTime * pusherSpeed();
-  var upZ = UP_PUSHER_Z + Math.sin(phase) * upPusherAmp();
+  var upZ = UP_PUSHER_Z + Math.sin(phase) * upPusherAmp() * (1 + (ampBoost - 1) * 0.5);
   upPusherBody.velocity.set(0, 0, (upZ - upPusherBody.position.z) / h);
   upPusherBody.position.z = upZ;
-  var lowZ = LOW_PUSHER_Z + Math.sin(phase + Math.PI) * lowPusherAmp();
+  var lowZ = LOW_PUSHER_Z + Math.sin(phase + Math.PI) * lowPusherAmp() * ampBoost;
   lowPusherBody.velocity.set(0, 0, (lowZ - lowPusherBody.position.z) / h);
   lowPusherBody.position.z = lowZ;
   shelfTransport(h);
+  // 眠らせている復元コインは、接触で起こされても wakeAt まで眠らせ直す
+  for (var j = 0; j < coins.length; j++)
+    if (isHeld(coins[j]) && coins[j].body.sleepState !== 2) coins[j].body.sleep();
   // 眠った山が固まらないよう、盤上全体を定期的に起こす
+  // （ただしロード直後の復元コインは段階的に起こすため除外）
   wakeTimer += h;
   if (wakeTimer > 0.5){
     wakeTimer = 0;
     for (var i = 0; i < coins.length; i++)
-      if (coins[i].body.position.y < 2.2) coins[i].body.wakeUp();
+      if (coins[i].body.position.y < 2.2 && !isHeld(coins[i])) coins[i].body.wakeUp();
   }
   world.step(h);
 }
