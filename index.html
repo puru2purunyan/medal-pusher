@@ -1,0 +1,571 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<title>メダルプッシャー</title>
+<style>
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{height:100%;overscroll-behavior:none;touch-action:none}
+  body{margin:0;position:fixed;inset:0;overflow:hidden;font-family:"Hiragino Maru Gothic ProN","M PLUS Rounded 1c",sans-serif;background:linear-gradient(180deg,#2b1055,#7597de);color:#fff;user-select:none;-webkit-user-select:none}
+  #game{position:absolute;inset:0}
+  canvas{display:block}
+  .hud{position:absolute;top:calc(env(safe-area-inset-top,0px) + 8px);left:8px;right:8px;display:flex;gap:8px;align-items:stretch;pointer-events:none;z-index:5}
+  .panel{background:rgba(20,10,50,.72);border:2px solid rgba(255,215,0,.75);border-radius:14px;padding:6px 12px;box-shadow:0 4px 14px rgba(0,0,0,.35)}
+  #balanceBox{flex:1;text-align:center}
+  #balanceLabel{font-size:11px;letter-spacing:.15em;color:#ffe98a}
+  #balance{font-size:30px;font-weight:800;line-height:1.05;color:#ffd700;text-shadow:0 2px 0 #a86e00}
+  #totalBox{text-align:center;min-width:92px}
+  #totalLabel{font-size:11px;color:#cfe3ff}
+  #total{font-size:18px;font-weight:700}
+  #feverWrap{position:absolute;top:calc(env(safe-area-inset-top,0px) + 86px);left:12px;right:12px;z-index:5;pointer-events:none}
+  #feverLabel{font-size:12px;font-weight:700;text-shadow:0 1px 3px #000;display:flex;justify-content:space-between}
+  #feverBarOuter{height:14px;background:rgba(0,0,0,.5);border:2px solid #fff;border-radius:999px;overflow:hidden}
+  #feverBar{height:100%;width:0%;background:linear-gradient(90deg,#ff8a00,#ffd700,#ff2e88);transition:width .25s}
+  body.fever #feverBar{animation:feverPulse .5s infinite alternate}
+  @keyframes feverPulse{from{filter:brightness(1)}to{filter:brightness(1.7)}}
+  #feverText{position:absolute;top:22%;left:0;right:0;text-align:center;font-size:44px;font-weight:900;color:#ffd700;text-shadow:0 0 18px #ff2e88,0 3px 0 #a86e00;z-index:6;pointer-events:none;display:none;animation:feverZoom .6s ease}
+  @keyframes feverZoom{0%{transform:scale(.4);opacity:0}60%{transform:scale(1.15);opacity:1}100%{transform:scale(1)}}
+  #slot{position:absolute;top:calc(env(safe-area-inset-top,0px) + 124px);left:50%;transform:translateX(-50%);z-index:5;display:flex;gap:6px;pointer-events:none}
+  .slotCell{width:44px;height:52px;background:linear-gradient(180deg,#fff,#ffe9a8);color:#333;border:3px solid #ffd700;border-radius:10px;font-size:30px;display:flex;align-items:center;justify-content:center;box-shadow:0 4px 10px rgba(0,0,0,.4)}
+  .controls{position:absolute;left:10px;right:10px;bottom:calc(env(safe-area-inset-bottom,0px) + 10px);z-index:5;display:flex;gap:10px;align-items:flex-end}
+  button{font-family:inherit;border:none;cursor:pointer;border-radius:16px;font-weight:800;box-shadow:0 5px 0 rgba(0,0,0,.35)}
+  button:active{transform:translateY(3px);box-shadow:0 2px 0 rgba(0,0,0,.35)}
+  #dropBtn{flex:1;height:76px;font-size:24px;color:#5b3400;background:linear-gradient(180deg,#ffe98a,#ffb300);border:3px solid #fff3b0}
+  #dropBtn:disabled{filter:grayscale(.7);opacity:.6}
+  .sideBtns{display:flex;flex-direction:column;gap:8px}
+  .sideBtns button{width:76px;height:34px;font-size:14px;color:#fff;background:linear-gradient(180deg,#7b5cff,#4a2fb8);border:2px solid rgba(255,255,255,.6)}
+  #rescueBtn{display:none;background:linear-gradient(180deg,#ff8ab0,#e91e63)}
+  #hint{position:absolute;bottom:calc(env(safe-area-inset-bottom,0px) + 96px);left:0;right:0;text-align:center;font-size:12px;text-shadow:0 1px 3px #000;z-index:4;pointer-events:none;color:#eaf2ff}
+  .popup{position:absolute;z-index:7;font-weight:900;color:#ffd700;text-shadow:0 2px 0 #a86e00,0 0 10px rgba(255,180,0,.8);pointer-events:none;animation:popUp 1.1s ease-out forwards}
+  @keyframes popUp{0%{transform:translateY(0) scale(.7);opacity:0}20%{opacity:1;transform:translateY(-14px) scale(1.15)}100%{transform:translateY(-70px) scale(1);opacity:0}}
+  #toast{position:absolute;top:38%;left:50%;transform:translate(-50%,-50%);z-index:8;background:rgba(20,10,50,.9);border:2px solid #ffd700;border-radius:16px;padding:14px 22px;font-size:18px;font-weight:800;text-align:center;display:none;pointer-events:none;max-width:88vw}
+  #shop{position:absolute;inset:0;z-index:10;background:rgba(10,5,30,.82);display:none;align-items:center;justify-content:center;padding:16px}
+  #shopCard{background:linear-gradient(180deg,#fff8e1,#ffe9a8);color:#4a3200;border-radius:20px;padding:18px;width:100%;max-width:380px;max-height:86vh;overflow:auto}
+  #shopCard h2{margin:0 0 4px;text-align:center}
+  #shopBalance{text-align:center;font-weight:700;margin-bottom:12px}
+  .upRow{display:flex;align-items:center;gap:10px;background:#fff;border-radius:14px;padding:10px;margin-bottom:10px;box-shadow:0 2px 6px rgba(0,0,0,.12)}
+  .upInfo{flex:1}
+  .upName{font-weight:800}
+  .upDesc{font-size:12px;color:#7a6230}
+  .upLv{font-size:12px;color:#b8860b;font-weight:700}
+  .buyBtn{background:linear-gradient(180deg,#ffd54f,#ff9800);color:#5b3400;padding:10px 12px;font-size:14px;min-width:92px}
+  .buyBtn:disabled{filter:grayscale(.8);opacity:.55}
+  #closeShop{width:100%;height:48px;font-size:17px;color:#fff;background:linear-gradient(180deg,#7b5cff,#4a2fb8);margin-top:4px}
+</style>
+</head>
+<body>
+<div id="game"></div>
+
+<div class="hud">
+  <div class="panel" id="balanceBox">
+    <div id="balanceLabel">🪙 もちコイン</div>
+    <div id="balance">100</div>
+  </div>
+  <div class="panel" id="totalBox">
+    <div id="totalLabel">累計ゲット</div>
+    <div id="total">0</div>
+  </div>
+</div>
+
+<div id="feverWrap">
+  <div id="feverLabel"><span>🔥 フィーバーゲージ</span><span id="feverState"></span></div>
+  <div id="feverBarOuter"><div id="feverBar"></div></div>
+</div>
+
+<div id="slot">
+  <div class="slotCell" id="slot0">🪙</div>
+  <div class="slotCell" id="slot1">🪙</div>
+  <div class="slotCell" id="slot2">🪙</div>
+</div>
+
+<div id="feverText">🔥 フィーバー！ 🔥</div>
+<div id="toast"></div>
+<div id="hint">投入口が左右に動くよ。タイミングよくタップ！<br>手前から落ちたらゲット、横から落ちたら没収だよ</div>
+
+<div class="controls">
+  <button id="dropBtn">🪙 コイン投入</button>
+  <div class="sideBtns">
+    <button id="shopBtn">🛠 強化</button>
+    <button id="soundBtn">🔊 音ON</button>
+    <button id="rescueBtn">🎁 補充</button>
+  </div>
+</div>
+
+<div id="shop">
+  <div id="shopCard">
+    <h2>🛠 アップグレード</h2>
+    <div id="shopBalance"></div>
+    <div id="upList"></div>
+    <button id="closeShop">とじる</button>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/cannon.js/0.6.2/cannon.min.js"></script>
+<script>
+(function(){
+'use strict';
+// ---------- 保存データ ----------
+var SAVE_KEY = 'medal-pusher-save-v1';
+var save = { balance:100, totalEarned:0, totalDropped:0, feverGauge:0,
+             upgrades:{speed:0,power:0,fever:0,luck:0},
+             lastDaily:'', rescueAt:0 };
+try {
+  var raw = localStorage.getItem(SAVE_KEY);
+  if (raw) { var p = JSON.parse(raw); for (var k in save) if (p[k] !== undefined) save[k] = p[k];
+             if (p.upgrades) for (var u in save.upgrades) if (p.upgrades[u] !== undefined) save.upgrades[u] = p.upgrades[u]; }
+} catch(e){}
+function persist(){ try{ localStorage.setItem(SAVE_KEY, JSON.stringify(save)); }catch(e){} }
+
+// ---------- アップグレード定義 ----------
+var UPGRADES = [
+  {id:'speed', name:'投入速度アップ', desc:'コインを速く連続投入できる', base:80},
+  {id:'power', name:'プッシャー強化', desc:'プッシャーが強く押し出す', base:120},
+  {id:'fever', name:'フィーバー延長', desc:'フィーバー時間が長くなる', base:100},
+  {id:'luck',  name:'スロット運アップ', desc:'スロットが当たりやすくなる', base:150}
+];
+function upCost(up){ return Math.round(up.base * Math.pow(1.8, save.upgrades[up.id])); }
+function dropCooldown(){ return Math.max(180, 650 - save.upgrades.speed * 90); }
+function pusherAmp(){ return 0.75 + save.upgrades.power * 0.12; }
+function pusherSpeed(){ return 1.5 + save.upgrades.power * 0.18; }
+function feverDuration(){ return 18 + save.upgrades.fever * 6; }
+
+// ---------- 音 ----------
+var soundOn = true, audioCtx = null;
+function beep(freq, dur, type, vol, when){
+  if (!soundOn) return;
+  try {
+    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+    var t = audioCtx.currentTime + (when || 0);
+    var o = audioCtx.createOscillator(), g = audioCtx.createGain();
+    o.type = type || 'sine'; o.frequency.setValueAtTime(freq, t);
+    g.gain.setValueAtTime(vol || 0.06, t);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g); g.connect(audioCtx.destination);
+    o.start(t); o.stop(t + dur);
+  } catch(e){}
+}
+function coinSound(){ beep(2093, .12, 'triangle', .05); beep(2637, .18, 'triangle', .045, .05); }
+function dropSound(){ beep(880, .08, 'square', .025); }
+function fanfare(){ [523,659,784,1046,1318].forEach(function(f,i){ beep(f,.22,'triangle',.07,i*.11); }); }
+
+// ---------- Three.js ----------
+var container = document.getElementById('game');
+var scene = new THREE.Scene();
+scene.background = new THREE.Color(0x1d0b3d);
+scene.fog = new THREE.Fog(0x1d0b3d, 26, 46);
+var camera = new THREE.PerspectiveCamera(46, innerWidth/innerHeight, 0.1, 100);
+var camBase = new THREE.Vector3(0, 12.5, 14.5);
+camera.position.copy(camBase);
+camera.lookAt(0, -0.4, -0.6);
+var renderer = new THREE.WebGLRenderer({antialias:true});
+renderer.setSize(innerWidth, innerHeight);
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+container.appendChild(renderer.domElement);
+
+scene.add(new THREE.HemisphereLight(0xffffff, 0x443377, 0.85));
+var sun = new THREE.DirectionalLight(0xffffff, 0.95);
+sun.position.set(6, 14, 8); sun.castShadow = true;
+sun.shadow.mapSize.set(1024,1024);
+sun.shadow.camera.left=-9; sun.shadow.camera.right=9; sun.shadow.camera.top=9; sun.shadow.camera.bottom=-9;
+scene.add(sun);
+var pinkLight = new THREE.PointLight(0xff2e88, 0.7, 30); pinkLight.position.set(-8,6,4); scene.add(pinkLight);
+var cyanLight = new THREE.PointLight(0x00d5ff, 0.7, 30); cyanLight.position.set(8,6,4); scene.add(cyanLight);
+
+// 台の寸法
+var TABLE = { halfW:5, back:-6, front:4 }; // x:-5..5, z:-6..4
+
+function box(w,h,d,color,x,y,z,opts){
+  opts = opts || {};
+  var m = new THREE.Mesh(new THREE.BoxGeometry(w,h,d),
+    new THREE.MeshStandardMaterial({color:color, roughness:opts.rough!==undefined?opts.rough:0.55,
+      metalness:opts.metal||0.1, emissive:opts.emissive||0x000000, emissiveIntensity:opts.ei||0}));
+  m.position.set(x,y,z);
+  m.castShadow = !!opts.shadow; m.receiveShadow = true;
+  scene.add(m); return m;
+}
+// 床（プレイフィールド）
+box(10.4, 0.5, 10.6, 0x1565c0, 0, -0.26, -1);
+// 床の装飾ライン
+box(10.4, 0.06, 0.25, 0xffd700, 0, 0.02, 3.85, {emissive:0xaa7700, ei:0.6});
+// 筐体フレーム
+box(11.6, 1.4, 12.2, 0x6a1b9a, 0, -1.25, -1);
+box(11.6, 0.5, 12.2, 0xff2e88, 0, -0.45, -1, {emissive:0x880044, ei:0.5});
+// 背面パネルとネオン
+box(11.6, 5.2, 0.5, 0x311b92, 0, 2.4, -6.6);
+box(10.6, 0.35, 0.2, 0x00e5ff, 0, 4.6, -6.3, {emissive:0x00b8d4, ei:1.2});
+box(10.6, 0.35, 0.2, 0xff2e88, 0, 4.05, -6.3, {emissive:0xc2185b, ei:1.2});
+// 左右の壁（奥側のみ。手前側は開いていて横落ち＝没収）
+box(0.4, 1.5, 7.4, 0x00acc1, -5.2, 0.75, -2.3, {shadow:true});
+box(0.4, 1.5, 7.4, 0x00acc1,  5.2, 0.75, -2.3, {shadow:true});
+// 横落ちゾーンの警告色
+box(0.45, 0.18, 2.6, 0xff1744, -5.2, 0.05, 2.7, {emissive:0xaa0000, ei:0.8});
+box(0.45, 0.18, 2.6, 0xff1744,  5.2, 0.05, 2.7, {emissive:0xaa0000, ei:0.8});
+// 獲得トレイ（手前）
+box(10.4, 0.4, 1.6, 0xffb300, 0, -1.5, 5.1, {emissive:0x885500, ei:0.4});
+
+// プッシャー
+var pusherMesh = box(9.7, 1.25, 0.9, 0xff7043, 0, 0.63, -3.6, {shadow:true, emissive:0x662200, ei:0.35});
+box(9.7, 0.28, 0.95, 0xffd700, 0, 1.32, -3.6); // プッシャー上部の金ライン（見た目のみ、位置は毎フレーム同期）
+var pusherStripe = scene.children[scene.children.length-1];
+
+// 投入口
+var chute = new THREE.Group();
+var chuteBody = new THREE.Mesh(new THREE.CylinderGeometry(0.55,0.4,0.9,20),
+  new THREE.MeshStandardMaterial({color:0xffd700, metalness:0.85, roughness:0.25, emissive:0x664400, emissiveIntensity:0.5}));
+chuteBody.castShadow = true;
+chute.add(chuteBody);
+var chuteRing = new THREE.Mesh(new THREE.TorusGeometry(0.55,0.09,10,24),
+  new THREE.MeshStandardMaterial({color:0xff2e88, emissive:0xc2185b, emissiveIntensity:0.9}));
+chuteRing.rotation.x = Math.PI/2; chuteRing.position.y = 0.45;
+chute.add(chuteRing);
+chute.position.set(0, 4.6, -2.1);
+scene.add(chute);
+// 落下ガイド（うっすら）
+var guide = new THREE.Mesh(new THREE.CylinderGeometry(0.05,0.05,4.4,8),
+  new THREE.MeshBasicMaterial({color:0xffffff, transparent:true, opacity:0.22}));
+guide.position.set(0, 2.3, -2.1);
+scene.add(guide);
+
+// ---------- 物理 ----------
+var world = new CANNON.World();
+world.gravity.set(0, -22, 0);
+world.broadphase = new CANNON.SAPBroadphase(world);
+world.allowSleep = true;
+world.solver.iterations = 10;
+var coinMat = new CANNON.Material('coin');
+var floorMat = new CANNON.Material('floor');
+world.addContactMaterial(new CANNON.ContactMaterial(coinMat, floorMat, {friction:0.35, restitution:0.08}));
+world.addContactMaterial(new CANNON.ContactMaterial(coinMat, coinMat, {friction:0.25, restitution:0.05}));
+world.defaultContactMaterial.friction = 0.3;
+
+function staticBox(hx,hy,hz,x,y,z,mat){
+  var b = new CANNON.Body({mass:0, material:mat||floorMat});
+  b.addShape(new CANNON.Box(new CANNON.Vec3(hx,hy,hz)));
+  b.position.set(x,y,z);
+  world.addBody(b); return b;
+}
+staticBox(5.2, 0.25, 5.3, 0, -0.26, -1);                 // 床
+staticBox(0.2, 0.75, 3.7, -5.2, 0.75, -2.3);             // 左壁（奥）
+staticBox(0.2, 0.75, 3.7,  5.2, 0.75, -2.3);             // 右壁（奥）
+staticBox(5.8, 2.6, 0.25, 0, 2.4, -6.6);                 // 背面
+
+var pusherBody = new CANNON.Body({mass:0, material:floorMat, type:CANNON.Body.KINEMATIC});
+pusherBody.addShape(new CANNON.Box(new CANNON.Vec3(4.85, 0.63, 0.45)));
+pusherBody.position.set(0, 0.63, -3.6);
+world.addBody(pusherBody);
+
+// ---------- コイン ----------
+var MAX_COINS = 130;
+var coins = [];
+var coinGeo = new THREE.CylinderGeometry(0.42, 0.42, 0.13, 22);
+var bigCoinGeo = new THREE.CylinderGeometry(0.62, 0.62, 0.18, 26);
+var coinMats = {
+  gold:   new THREE.MeshStandardMaterial({color:0xffc107, metalness:0.9, roughness:0.22, emissive:0x553a00, emissiveIntensity:0.35}),
+  silver: new THREE.MeshStandardMaterial({color:0xe8edf2, metalness:0.9, roughness:0.2}),
+  pink:   new THREE.MeshStandardMaterial({color:0xff8ab0, metalness:0.75, roughness:0.3, emissive:0x661133, emissiveIntensity:0.4}),
+  big:    new THREE.MeshStandardMaterial({color:0xffd700, metalness:0.95, roughness:0.15, emissive:0x886600, emissiveIntensity:0.7})
+};
+var coinShape = new CANNON.Cylinder(0.42, 0.42, 0.13, 12);
+var bigCoinShape = new CANNON.Cylinder(0.62, 0.62, 0.18, 14);
+var shapeQuat = new CANNON.Quaternion();
+shapeQuat.setFromAxisAngle(new CANNON.Vec3(1,0,0), Math.PI/2);
+
+var coinSeq = 0;
+function spawnCoin(x, y, z, kind){
+  if (coins.length >= MAX_COINS) removeCoin(coins[0]);
+  kind = kind || (Math.random() < 0.12 ? 'pink' : (Math.random() < 0.55 ? 'gold' : 'silver'));
+  var big = kind === 'big';
+  var mesh = new THREE.Mesh(big ? bigCoinGeo : coinGeo, coinMats[kind]);
+  mesh.castShadow = true; mesh.receiveShadow = true;
+  mesh.position.set(x,y,z);
+  scene.add(mesh);
+  var body = new CANNON.Body({mass: big ? 0.5 : 0.22, material:coinMat,
+    linearDamping:0.08, angularDamping:0.35,
+    sleepSpeedLimit:0.35, sleepTimeLimit:0.7});
+  body.addShape(big ? bigCoinShape : coinShape, new CANNON.Vec3(), shapeQuat);
+  body.position.set(x,y,z);
+  body.quaternion.setFromAxisAngle(new CANNON.Vec3((Math.random()-.5),0,(Math.random()-.5)), Math.random()*0.25);
+  world.addBody(body);
+  var coin = {id:++coinSeq, mesh:mesh, body:body, kind:kind,
+              value: big ? 10 : (kind === 'pink' ? 3 : 1), born:performance.now()};
+  coins.push(coin);
+  return coin;
+}
+function removeCoin(coin){
+  var i = coins.indexOf(coin);
+  if (i >= 0) coins.splice(i,1);
+  scene.remove(coin.mesh);
+  world.removeBody(coin.body);
+}
+// 初期の山
+(function initPile(){
+  for (var i=0;i<64;i++){
+    var x = (Math.random()-0.5) * 8.6;
+    var z = -2.6 + Math.random() * 5.6;
+    var y = 0.25 + Math.floor(i/16) * 0.32 + Math.random()*0.1;
+    spawnCoin(x, y, z);
+  }
+})();
+
+// ---------- ゲーム状態 ----------
+var feverUntil = 0, slotCounter = 0, slotSpinning = false;
+var lastDropAt = 0, chuteX = 0;
+var balanceEl = document.getElementById('balance');
+var totalEl = document.getElementById('total');
+var feverBar = document.getElementById('feverBar');
+var feverState = document.getElementById('feverState');
+var dropBtn = document.getElementById('dropBtn');
+var rescueBtn = document.getElementById('rescueBtn');
+
+function isFever(){ return performance.now() < feverUntil; }
+function refreshHud(){
+  balanceEl.textContent = save.balance;
+  totalEl.textContent = save.totalEarned;
+  feverBar.style.width = Math.min(100, save.feverGauge) + '%';
+  dropBtn.disabled = save.balance <= 0;
+  rescueBtn.style.display = save.balance <= 0 ? 'block' : 'none';
+}
+var toastTimer = null;
+function toast(msg, ms){
+  var t = document.getElementById('toast');
+  t.textContent = msg; t.style.display = 'block';
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(function(){ t.style.display='none'; }, ms || 2200);
+}
+function popup(text, big){
+  var el = document.createElement('div');
+  el.className = 'popup';
+  el.textContent = text;
+  el.style.left = (38 + Math.random()*24) + 'vw';
+  el.style.top = (52 + Math.random()*10) + 'vh';
+  el.style.fontSize = big ? '40px' : '26px';
+  document.body.appendChild(el);
+  setTimeout(function(){ el.remove(); }, 1150);
+}
+
+// デイリーボーナス
+(function daily(){
+  var today = new Date().toDateString();
+  if (save.lastDaily !== today){
+    var first = !save.lastDaily;
+    save.lastDaily = today;
+    if (!first){ save.balance += 50; persist();
+      setTimeout(function(){ toast('🎁 デイリーボーナス +50枚！'); fanfare(); refreshHud(); }, 600); }
+    else persist();
+  }
+})();
+
+function gainCoins(n, label){
+  var mult = isFever() ? 2 : 1;
+  var got = n * mult;
+  save.balance += got;
+  save.totalEarned += got;
+  popup('+' + got + '枚' + (mult>1 ? '（フィーバー×2）' : ''), got >= 10);
+  coinSound();
+  if (!isFever()){
+    save.feverGauge = Math.min(100, save.feverGauge + n * 1.6);
+    if (save.feverGauge >= 100) startFever();
+  }
+  persist(); refreshHud();
+  return got;
+}
+function startFever(){
+  feverUntil = performance.now() + feverDuration()*1000;
+  save.feverGauge = 0;
+  document.body.classList.add('fever');
+  var ft = document.getElementById('feverText');
+  ft.style.display = 'block';
+  setTimeout(function(){ ft.style.display='none'; }, 1800);
+  fanfare();
+  for (var i=0;i<5;i++)
+    spawnCoin((Math.random()-0.5)*7.5, 4.5 + i*0.5, -2.1 + (Math.random()-0.5)*1.2, 'big');
+  toast('🔥 フィーバー！ 獲得2倍＋金の大コイン出現！');
+  persist(); refreshHud();
+}
+
+// スロット
+var SLOT_SYMBOLS = ['🪙','⭐','🍒','💎','7️⃣'];
+function spinSlot(){
+  if (slotSpinning) return;
+  slotSpinning = true;
+  var cells = [0,1,2].map(function(i){ return document.getElementById('slot'+i); });
+  var luck = save.upgrades.luck;
+  var result;
+  var r = Math.random();
+  var jackpotP = 0.06 + luck*0.02, pairP = 0.30 + luck*0.04;
+  if (r < jackpotP) result = ['7️⃣','7️⃣','7️⃣'];
+  else if (r < jackpotP + pairP){ var s = SLOT_SYMBOLS[Math.floor(Math.random()*4)]; result = [s,s,SLOT_SYMBOLS[Math.floor(Math.random()*5)]]; }
+  else result = [0,1,2].map(function(){ return SLOT_SYMBOLS[Math.floor(Math.random()*5)]; });
+  var ticks = 0;
+  var iv = setInterval(function(){
+    ticks++;
+    cells.forEach(function(c,i){
+      c.textContent = ticks > 8 + i*4 ? result[i] : SLOT_SYMBOLS[Math.floor(Math.random()*5)];
+    });
+    beep(1200, .04, 'square', .02);
+    if (ticks > 18){
+      clearInterval(iv); slotSpinning = false;
+      if (result[0]==='7️⃣' && result[1]==='7️⃣' && result[2]==='7️⃣'){
+        toast('🎰 ジャックポット！ +100枚！', 3200); fanfare();
+        gainCoins(100);
+        for (var i=0;i<18;i++)
+          spawnCoin((Math.random()-0.5)*8, 5 + i*0.35, -2 + (Math.random()-0.5)*2.5, i%5===0?'big':undefined);
+      } else if (result[0]===result[1] || result[1]===result[2] || result[0]===result[2]){
+        toast('🎰 スロット当たり +20枚！'); gainCoins(20);
+      }
+    }
+  }, 80);
+}
+
+// コイン投入
+function dropCoin(){
+  var now = performance.now();
+  if (now - lastDropAt < dropCooldown()) return;
+  if (save.balance <= 0){ toast('コインがないよ。🎁補充を使ってね'); return; }
+  lastDropAt = now;
+  save.balance -= 1; save.totalDropped += 1;
+  var c = spawnCoin(chuteX, 4.05, -2.1);
+  c.body.velocity.set(0, -1.5, 0.4);
+  dropSound();
+  persist(); refreshHud();
+}
+dropBtn.addEventListener('click', dropCoin);
+// 画面タップでも投入（ボタン・ショップ以外）
+renderer.domElement.addEventListener('pointerdown', function(e){ dropCoin(); });
+
+// 救済補充
+rescueBtn.addEventListener('click', function(){
+  var now = Date.now();
+  var wait = 60000 - (now - (save.rescueAt || 0));
+  if (save.balance > 0) return;
+  if (wait > 0){ toast('補充はあと' + Math.ceil(wait/1000) + '秒待ってね'); return; }
+  save.rescueAt = now; save.balance += 30;
+  persist(); refreshHud();
+  toast('🎁 30枚補充したよ！'); fanfare();
+});
+
+// 音切り替え
+var soundBtn = document.getElementById('soundBtn');
+soundBtn.addEventListener('click', function(){
+  soundOn = !soundOn;
+  soundBtn.textContent = soundOn ? '🔊 音ON' : '🔇 音OFF';
+  if (soundOn) coinSound();
+});
+
+// ショップ
+var shop = document.getElementById('shop');
+function renderShop(){
+  document.getElementById('shopBalance').textContent = '🪙 もちコイン: ' + save.balance + '枚';
+  var list = document.getElementById('upList');
+  list.innerHTML = '';
+  UPGRADES.forEach(function(up){
+    var lv = save.upgrades[up.id], cost = upCost(up);
+    var row = document.createElement('div'); row.className = 'upRow';
+    row.innerHTML = '<div class="upInfo"><div class="upName">' + up.name +
+      ' <span class="upLv">Lv.' + lv + '</span></div><div class="upDesc">' + up.desc + '</div></div>';
+    var btn = document.createElement('button');
+    btn.className = 'buyBtn'; btn.textContent = cost + '枚で強化';
+    btn.disabled = save.balance < cost;
+    btn.addEventListener('click', function(){
+      if (save.balance < cost) return;
+      save.balance -= cost; save.upgrades[up.id] += 1;
+      persist(); refreshHud(); renderShop(); fanfare();
+      toast(up.name + ' Lv.' + save.upgrades[up.id] + '！');
+    });
+    row.appendChild(btn);
+    list.appendChild(row);
+  });
+}
+document.getElementById('shopBtn').addEventListener('click', function(){ renderShop(); shop.style.display='flex'; });
+document.getElementById('closeShop').addEventListener('click', function(){ shop.style.display='none'; });
+shop.addEventListener('click', function(e){ if (e.target === shop) shop.style.display='none'; });
+
+// スクロール対策
+document.addEventListener('touchmove', function(e){ e.preventDefault(); }, {passive:false});
+document.addEventListener('gesturestart', function(e){ e.preventDefault(); });
+
+// 視点のちょい移動
+var parX = 0;
+addEventListener('pointermove', function(e){ parX = (e.clientX / innerWidth - 0.5) * 2; });
+addEventListener('resize', function(){
+  camera.aspect = innerWidth/innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+});
+
+// ---------- メインループ ----------
+var clock = new THREE.Clock();
+var elapsed = 0;
+function animate(){
+  requestAnimationFrame(animate);
+  var dt = Math.min(clock.getDelta(), 0.05);
+  elapsed += dt;
+
+  // 投入口の左右移動
+  chuteX = Math.sin(elapsed * 1.15) * 3.9;
+  chute.position.x = chuteX;
+  chute.position.y = 4.6 + Math.sin(elapsed*2.2)*0.07;
+  guide.position.x = chuteX;
+
+  // プッシャーの前後運動（キネマティック）
+  var pz = -3.6 + Math.sin(elapsed * pusherSpeed()) * pusherAmp();
+  var prevZ = pusherBody.position.z;
+  pusherBody.position.z = pz;
+  pusherBody.velocity.set(0, 0, dt > 0 ? (pz - prevZ)/dt : 0);
+  pusherMesh.position.z = pz;
+  pusherStripe.position.z = pz;
+
+  world.step(1/60, dt, 3);
+
+  // コイン同期＋落下判定
+  for (var i = coins.length - 1; i >= 0; i--){
+    var c = coins[i], p = c.body.position;
+    c.mesh.position.set(p.x, p.y, p.z);
+    c.mesh.quaternion.set(c.body.quaternion.x, c.body.quaternion.y, c.body.quaternion.z, c.body.quaternion.w);
+    if (p.y < -2.2){
+      if (p.z > 3.4){
+        // 手前から落ちた＝ゲット
+        gainCoins(c.value);
+        slotCounter += 1;
+        if (slotCounter >= 15){ slotCounter = 0; spinSlot(); }
+      } else if (Math.abs(p.x) > 4.6){
+        popup('没収…', false);
+        beep(220, .18, 'sawtooth', .03);
+      }
+      removeCoin(c);
+    } else if (p.y < -8 || Math.abs(p.x) > 14 || p.z < -12){
+      removeCoin(c);
+    }
+  }
+
+  // フィーバー残り表示
+  if (isFever()){
+    var remain = Math.ceil((feverUntil - performance.now())/1000);
+    feverState.textContent = '🔥 ' + remain + '秒 ×2';
+    feverBar.style.width = '100%';
+  } else {
+    if (document.body.classList.contains('fever')){
+      document.body.classList.remove('fever');
+      toast('フィーバー終了');
+    }
+    feverState.textContent = Math.floor(save.feverGauge) + '%';
+    feverBar.style.width = Math.min(100, save.feverGauge) + '%';
+  }
+
+  camera.position.x = camBase.x + parX * 1.1;
+  camera.position.y = camBase.y + Math.sin(elapsed*0.5)*0.15;
+  camera.lookAt(0, -0.4, -0.6);
+  renderer.render(scene, camera);
+}
+refreshHud();
+animate();
+})();
+</script>
+</body>
+</html>
