@@ -86,7 +86,7 @@
 
 <div id="feverText">🔥 フィーバー！ 🔥</div>
 <div id="toast"></div>
-<div id="version">v10</div>
+<div id="version">v11</div>
 <div id="hint">落としたい場所をタップ！奥のチェッカーを通るとスロットが回るよ<br>手前から落ちたらゲット、横から落ちたら没収だよ<br>ピンクコインは3枚分、銀コインは1枚分だよ</div>
 
 <div class="controls">
@@ -320,6 +320,18 @@ var upShelfMesh = makeShelf(0.955, 1.34, 0x8d5a2b, 0xffd700);
 var lowShelfMesh = makeShelf(-0.045, 2.54, 0x6d4c2f, 0x00e5ff);
 upShelfMesh.position.z = UP_PUSHER_Z + UP_SHELF_OFF;
 lowShelfMesh.position.z = LOW_PUSHER_Z + LOW_SHELF_OFF;
+// 上段プッシャー裏の斜めカバー。プッシャーが前に出ると裏に溝ができ、
+// コインが入り込むと後退しても届かず溜まってしまうため、奥の壁（z=-6.3）から
+// プッシャー前面の最前位置（z=-2.07）の少し手前（z=-2.0）まで斜面で塞ぐ。
+// 落としたコインは斜面を滑ってプッシャーの前に落ちる。
+var UP_COVER_ANGLE = Math.atan2(1.3, 4.3); // 前端(z=-2.0,y=2.35)〜後端(z=-6.3,y=3.65)
+var upCoverMesh = new THREE.Mesh(new THREE.BoxGeometry(9.7, 0.1, 4.49),
+  new THREE.MeshStandardMaterial({color:0xff8a50, roughness:0.45, metalness:0.15,
+    emissive:0xff7043, emissiveIntensity:0.18, transparent:true, opacity:0.94}));
+upCoverMesh.position.set(0, 3.0, -4.15);
+upCoverMesh.rotation.x = UP_COVER_ANGLE;
+upCoverMesh.castShadow = true; upCoverMesh.receiveShadow = true;
+scene.add(upCoverMesh);
 
 // 投入口
 var chute = new THREE.Group();
@@ -336,7 +348,7 @@ scene.add(chute);
 // 落下ガイド（うっすら）
 var guide = new THREE.Mesh(new THREE.CylinderGeometry(0.05,0.05,4.4,8),
   new THREE.MeshBasicMaterial({color:0xffffff, transparent:true, opacity:0.22}));
-guide.position.set(0, 2.1, -3.0);
+guide.position.set(0, 3.4, -3.0); guide.scale.y = 0.32;
 scene.add(guide);
 
 // チェッカー（落下経路のゲート3つ。通過でスロットが回る）
@@ -387,6 +399,12 @@ function makePusherBody(hy, y, z){
 }
 var upPusherBody = makePusherBody(0.55, 1.55, UP_PUSHER_Z);
 var lowPusherBody = makePusherBody(0.5, 0.5, LOW_PUSHER_Z);
+// 上段プッシャー裏カバーの物理（見た目の斜面と一致させる）
+var upCoverBody = new CANNON.Body({mass:0, material:floorMat});
+upCoverBody.addShape(new CANNON.Box(new CANNON.Vec3(4.85, 0.05, 2.245)));
+upCoverBody.position.set(0, 3.0, -4.15);
+upCoverBody.quaternion.setFromAxisAngle(new CANNON.Vec3(1,0,0), UP_COVER_ANGLE);
+world.addBody(upCoverBody);
 
 // ---------- コイン ----------
 var MAX_COINS = 220; // 盤上コイン上限（超えた分は価値を所持コインに返還する）
@@ -506,6 +524,9 @@ function removeCoin(coin){
       var x = Math.max(-4.6, Math.min(4.6, d.x));
       var z = Math.max(-5.8, Math.min(4.1, d.z));
       var y = Math.max(z < -0.9 ? 1.12 : 0.12, Math.min(4.5, d.y));
+      // 上段プッシャーの裏（後退しても前面が届かない奥）に保存されていたコインは、
+      // プッシャーの可動域内へ戻して再び押し出されるようにする
+      if (z < -5.0 && y <= 2.2){ z = -3.3; y = 1.35; }
       var c = spawnCoin(x, y, z, kind);
       var q = new CANNON.Quaternion(
         isFinite(d.qx) ? d.qx : 0, isFinite(d.qy) ? d.qy : 0,
@@ -794,10 +815,10 @@ function shelfTransport(h){
   for (var i = 0; i < coins.length; i++){
     var c = coins[i], p = c.body.position;
     if (isHeld(c)) continue; // 眠らせている復元コインは運ばない・起こさない
-    if (p.y < 0.75 && p.z > -0.9 && p.z < lowFront && lowV > 0.2){
+    if (p.y < 0.75 && p.z > -0.9 && p.z < lowFront && p.z > lowPusherBody.position.z - 0.45 && lowV > 0.2){
       c.body.wakeUp();
       c.body.velocity.z += accel * h * Math.min(1, lowV / 2);
-    } else if (p.y >= 0.75 && p.y < 2.2 && p.z < upFront && p.z > -6 && upV > 0.2){
+    } else if (p.y >= 0.75 && p.y < 2.2 && p.z < upFront && p.z > upPusherBody.position.z - 0.45 && upV > 0.2){
       c.body.wakeUp();
       c.body.velocity.z += accel * 0.8 * h * Math.min(1, upV / 2);
     }
@@ -884,6 +905,11 @@ function animate(){
         c.checker = false;
       } else if (p.y < CHECKER_Y - 0.8) c.checker = false;
       c.prevY = p.y;
+    }
+    // 万一上段プッシャーの裏の奥（後退しても届かない場所）に入ったら前に戻す
+    if (p.y > 0.75 && p.y < 2.2 && p.z < -5.15){
+      p.z = -3.3; p.y = 1.5;
+      c.body.velocity.set(0, 0, 0.5); c.body.angularVelocity.set(0,0,0); c.body.wakeUp();
     }
     c.mesh.position.set(p.x, p.y, p.z);
     c.mesh.quaternion.set(c.body.quaternion.x, c.body.quaternion.y, c.body.quaternion.z, c.body.quaternion.w);
