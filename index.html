@@ -20,7 +20,7 @@
   #totalLabel{font-size:11px;color:#cfe3ff}
   #total{font-size:18px;font-weight:700}
   #boardCount{font-size:11px;color:#ffe98a;margin-top:2px;white-space:nowrap}
-  #feverWrap{position:absolute;top:calc(env(safe-area-inset-top,0px) + 78px);left:12px;right:12px;z-index:5;pointer-events:none}
+  #feverWrap{position:absolute;top:calc(env(safe-area-inset-top,0px) + 94px);left:12px;right:12px;z-index:5;pointer-events:none;background:rgba(20,10,50,.55);border-radius:12px;padding:4px 10px 7px}
   #feverLabel{font-size:12px;font-weight:700;text-shadow:0 1px 3px #000;display:flex;justify-content:space-between}
   #feverBarOuter{height:14px;background:rgba(0,0,0,.5);border:2px solid #fff;border-radius:999px;overflow:hidden}
   #feverBar{height:100%;width:0%;background:linear-gradient(90deg,#ff8a00,#ffd700,#ff2e88);transition:width .25s}
@@ -28,7 +28,7 @@
   @keyframes feverPulse{from{filter:brightness(1)}to{filter:brightness(1.7)}}
   #feverText{position:absolute;top:22%;left:0;right:0;text-align:center;font-size:44px;font-weight:900;color:#ffd700;text-shadow:0 0 18px #ff2e88,0 3px 0 #a86e00;z-index:6;pointer-events:none;display:none;animation:feverZoom .6s ease}
   @keyframes feverZoom{0%{transform:scale(.4);opacity:0}60%{transform:scale(1.15);opacity:1}100%{transform:scale(1)}}
-  #slot{position:absolute;top:calc(env(safe-area-inset-top,0px) + 112px);left:50%;transform:translateX(-50%);z-index:5;display:flex;gap:6px;pointer-events:none}
+  #slot{position:absolute;top:calc(env(safe-area-inset-top,0px) + 140px);left:50%;transform:translateX(-50%);z-index:5;display:flex;gap:6px;pointer-events:none}
   .slotCell{width:40px;height:46px;background:linear-gradient(180deg,#fff,#ffe9a8);color:#333;border:3px solid #ffd700;border-radius:10px;font-size:30px;display:flex;align-items:center;justify-content:center;box-shadow:0 4px 10px rgba(0,0,0,.4)}
   .controls{position:absolute;left:10px;right:10px;bottom:calc(env(safe-area-inset-bottom,0px) + 10px);z-index:5;display:flex;gap:10px;align-items:flex-end}
   button{font-family:inherit;border:none;cursor:pointer;border-radius:16px;font-weight:800;box-shadow:0 5px 0 rgba(0,0,0,.35)}
@@ -146,7 +146,7 @@ var UPGRADES = [
 ];
 function upCost(up){ return Math.round(up.base * Math.pow(1.8, save.upgrades[up.id])); }
 function dropCooldown(){ return Math.max(180, 650 - save.upgrades.speed * 90); }
-function upPusherAmp(){ return 1.1 + save.upgrades.power * 0.08; }
+function upPusherAmp(){ return 0.95 + save.upgrades.power * 0.08; }
 function lowPusherAmp(){ return 1.3 + save.upgrades.power * 0.08; }
 function pusherSpeed(){ return Math.PI + save.upgrades.power * 0.12; } // 周期約2秒
 function feverDuration(){ return 18 + save.upgrades.fever * 6; }
@@ -176,10 +176,12 @@ var container = document.getElementById('game');
 var scene = new THREE.Scene();
 scene.background = new THREE.Color(0x1d0b3d);
 scene.fog = new THREE.Fog(0x1d0b3d, 26, 46);
-var camera = new THREE.PerspectiveCamera(50, innerWidth/innerHeight, 0.1, 100);
-var camBase = new THREE.Vector3(0, 13.8, 15.8);
+function fitFov(){ var a = innerWidth/innerHeight;
+  return Math.max(50, Math.min(70, 2*Math.atan(0.31/a)*180/Math.PI)); }
+var camera = new THREE.PerspectiveCamera(fitFov(), innerWidth/innerHeight, 0.1, 100);
+var camBase = new THREE.Vector3(0, 14.6, 17.4);
 camera.position.copy(camBase);
-camera.lookAt(0, -0.2, -0.9);
+camera.lookAt(0, -0.3, -0.7);
 var renderer = new THREE.WebGLRenderer({antialias:true});
 renderer.setSize(innerWidth, innerHeight);
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
@@ -187,8 +189,8 @@ renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 container.appendChild(renderer.domElement);
 
-scene.add(new THREE.HemisphereLight(0xffffff, 0x443377, 0.85));
-var sun = new THREE.DirectionalLight(0xffffff, 0.95);
+scene.add(new THREE.HemisphereLight(0xffffff, 0x554488, 1.05));
+var sun = new THREE.DirectionalLight(0xfff6dd, 1.15);
 sun.position.set(6, 14, 8); sun.castShadow = true;
 sun.shadow.mapSize.set(1024,1024);
 sun.shadow.camera.left=-9; sun.shadow.camera.right=9; sun.shadow.camera.top=9; sun.shadow.camera.bottom=-9;
@@ -267,16 +269,16 @@ var chuteRing = new THREE.Mesh(new THREE.TorusGeometry(0.55,0.09,10,24),
   new THREE.MeshStandardMaterial({color:0xff2e88, emissive:0xc2185b, emissiveIntensity:0.9}));
 chuteRing.rotation.x = Math.PI/2; chuteRing.position.y = 0.45;
 chute.add(chuteRing);
-chute.position.set(0, 4.15, -2.6);
+chute.position.set(0, 4.15, -3.0);
 scene.add(chute);
 // 落下ガイド（うっすら）
 var guide = new THREE.Mesh(new THREE.CylinderGeometry(0.05,0.05,4.4,8),
   new THREE.MeshBasicMaterial({color:0xffffff, transparent:true, opacity:0.22}));
-guide.position.set(0, 2.1, -2.6);
+guide.position.set(0, 2.1, -3.0);
 scene.add(guide);
 
 // チェッカー（落下経路のゲート3つ。通過でスロットが回る）
-var CHECKER_Y = 2.7, CHECKER_Z = -2.6, CHECKER_XS = [-2.6, 0, 2.6], CHECKER_HALF = 0.38;
+var CHECKER_Y = 2.7, CHECKER_Z = -3.0, CHECKER_XS = [-2.6, 0, 2.6], CHECKER_HALF = 0.38;
 var checkerRings = CHECKER_XS.map(function(gx){
   var ring = new THREE.Mesh(new THREE.TorusGeometry(0.45, 0.08, 12, 28),
     new THREE.MeshStandardMaterial({color:0x00e5ff, emissive:0x00b8d4, emissiveIntensity:0.9, roughness:0.3}));
@@ -334,10 +336,10 @@ var coins = [];
 var coinGeo = new THREE.CylinderGeometry(0.42, 0.42, 0.13, 22);
 var bigCoinGeo = new THREE.CylinderGeometry(0.62, 0.62, 0.18, 26);
 var coinMats = {
-  gold:   new THREE.MeshStandardMaterial({color:0xffc400, metalness:0.9, roughness:0.18, emissive:0x7a5200, emissiveIntensity:0.55}),
-  silver: new THREE.MeshStandardMaterial({color:0xe8edf2, metalness:0.9, roughness:0.2}),
-  pink:   new THREE.MeshStandardMaterial({color:0xff8ab0, metalness:0.75, roughness:0.3, emissive:0x661133, emissiveIntensity:0.4}),
-  big:    new THREE.MeshStandardMaterial({color:0xffd700, metalness:0.95, roughness:0.15, emissive:0x886600, emissiveIntensity:0.7})
+  gold:   new THREE.MeshStandardMaterial({color:0xffd54f, metalness:0.85, roughness:0.16, emissive:0xa86e00, emissiveIntensity:0.8}),
+  silver: new THREE.MeshStandardMaterial({color:0xf5f7fa, metalness:0.85, roughness:0.18, emissive:0x666677, emissiveIntensity:0.45}),
+  pink:   new THREE.MeshStandardMaterial({color:0xffa4c4, metalness:0.7, roughness:0.28, emissive:0x883355, emissiveIntensity:0.55}),
+  big:    new THREE.MeshStandardMaterial({color:0xffe082, metalness:0.9, roughness:0.13, emissive:0xaa7700, emissiveIntensity:0.95})
 };
 var coinShape = new CANNON.Cylinder(0.42, 0.42, 0.13, 12);
 var bigCoinShape = new CANNON.Cylinder(0.62, 0.62, 0.18, 14);
@@ -377,7 +379,7 @@ function spawnCoin(x, y, z, kind){
     refundOverflow(over);
     removeCoin(over);
   }
-  kind = kind || (Math.random() < 0.10 ? 'pink' : (Math.random() < 0.78 ? 'gold' : 'silver'));
+  kind = kind || (Math.random() < 0.05 ? 'pink' : (Math.random() < 0.9 ? 'gold' : 'silver'));
   var big = kind === 'big';
   var mesh = new THREE.Mesh(big ? bigCoinGeo : coinGeo, coinMats[kind]);
   mesh.castShadow = true; mesh.receiveShadow = true;
@@ -407,7 +409,7 @@ function removeCoin(coin){
 }
 // 初期の山（保存された盤上があれば位置・向き・種類を復元、なければ従来の初期配置）
 (function initPile(){
-  function pileKind(){ var r=Math.random(); return r<0.08?'pink':(r<0.8?'gold':'silver'); }
+  function pileKind(){ var r=Math.random(); return r<0.05?'pink':(r<0.92?'gold':'silver'); }
   function structuredPile(){
     // 上段の山（奥）約55枚
     for (var layer=0; layer<2; layer++)
@@ -504,15 +506,16 @@ function popup(text, big){
   }
 })();
 
-function gainCoins(n, label){
-  var mult = isFever() ? 2 : 1;
+function gainCoins(n, opts){
+  var fromSlot = !!(opts && opts.slot);
+  var mult = (!fromSlot && isFever()) ? 2 : 1;
   var got = n * mult;
   save.balance += got;
   save.totalEarned += got;
   popup('+' + got + '枚' + (mult>1 ? '（フィーバー×2）' : ''), got >= 10);
   coinSound();
   if (!isFever()){
-    save.feverGauge = Math.min(100, save.feverGauge + n * 2.2);
+    save.feverGauge = Math.min(100, save.feverGauge + n * (fromSlot ? 0.1 : 0.7));
     if (save.feverGauge >= 100) startFever();
   }
   persist(); refreshHud();
@@ -526,8 +529,8 @@ function startFever(){
   ft.style.display = 'block';
   setTimeout(function(){ ft.style.display='none'; }, 1800);
   fanfare();
-  for (var i=0;i<5;i++)
-    spawnCoin((Math.random()-0.5)*7.5, 3.8 + i*0.5, -2.6 + (Math.random()-0.5)*1.2, 'big');
+  for (var i=0;i<3;i++)
+    spawnCoin((Math.random()-0.5)*7.5, 3.8 + i*0.5, -3.0 + (Math.random()-0.5)*1.2, 'big');
   toast('🔥 フィーバー！ 獲得2倍＋金の大コイン出現！');
   persist(); refreshHud();
 }
@@ -545,10 +548,13 @@ function spinSlot(){
   var luck = save.upgrades.luck;
   var result;
   var r = Math.random();
-  var jackpotP = 0.06 + luck*0.02, pairP = 0.30 + luck*0.04;
+  var jackpotP = 0.0025 + luck*0.0008, pairP = 0.04 + luck*0.012;
   if (r < jackpotP) result = ['7️⃣','7️⃣','7️⃣'];
   else if (r < jackpotP + pairP){ var s = SLOT_SYMBOLS[Math.floor(Math.random()*4)]; result = [s,s,SLOT_SYMBOLS[Math.floor(Math.random()*5)]]; }
-  else result = [0,1,2].map(function(){ return SLOT_SYMBOLS[Math.floor(Math.random()*5)]; });
+  else { // ハズレは3つとも違う絵柄にする（偶然ペアにならないように）
+    var pool = SLOT_SYMBOLS.slice();
+    result = [0,1,2].map(function(){ return pool.splice(Math.floor(Math.random()*pool.length),1)[0]; });
+  }
   var ticks = 0;
   var iv = setInterval(function(){
     ticks++;
@@ -561,18 +567,18 @@ function spinSlot(){
       if (slotQueue > 0){ slotQueue--; setTimeout(spinSlot, 350); }
       if (result[0]==='7️⃣' && result[1]==='7️⃣' && result[2]==='7️⃣'){
         toast('🎰 ジャックポット！ +100枚！', 3200); fanfare();
-        gainCoins(100);
-        for (var i=0;i<18;i++)
-          spawnCoin((Math.random()-0.5)*8, 4.2 + i*0.35, -2.6 + (Math.random()-0.5)*2.0, i%5===0?'big':undefined);
+        gainCoins(100, {slot:true});
+        for (var i=0;i<10;i++)
+          spawnCoin((Math.random()-0.5)*8, 4.2 + i*0.35, -3.0 + (Math.random()-0.5)*2.0, i===0?'big':undefined);
       } else if (result[0]===result[1] || result[1]===result[2] || result[0]===result[2]){
-        toast('🎰 スロット当たり +10枚！'); gainCoins(10);
+        toast('🎰 スロット当たり +5枚！'); gainCoins(5, {slot:true});
       }
     }
   }, 80);
 }
 
 // コイン投入（タップした位置の左右に対応する、台の奥の方へ落とす）
-var DROP_Z = -2.6;        // 落下位置の奥行き（プッシャーの手前あたり）
+var DROP_Z = -3.0;        // 落下位置の奥行き（プッシャーの手前あたり）
 var DROP_X_MAX = 4.3;     // 台の幅（壁の内側±5）からコイン半径分を引いた上限
 var raycaster = new THREE.Raycaster();
 function tapToDropX(clientX, clientY){
@@ -593,12 +599,12 @@ function dropCoin(){
   save.balance -= 1; save.totalDropped += 1;
   chuteX = targetX; // 投入口も落下位置に合わせる
   // 落下位置には少しブレを持たせ、チェッカーは狙っても毎回は通らない
-  var dropX = Math.max(-DROP_X_MAX, Math.min(DROP_X_MAX, targetX + (Math.random()-0.5)*1.0));
+  var dropX = Math.max(-DROP_X_MAX, Math.min(DROP_X_MAX, targetX + (Math.random()-0.5)*1.3));
   var c = spawnCoin(dropX, 3.6, DROP_Z);
   c.checker = true; c.prevY = 3.6;
   c.body.velocity.set(0, -0.6, 0.2);
   if (!isFever()){
-    save.feverGauge = Math.min(100, save.feverGauge + 1.2);
+    save.feverGauge = Math.min(100, save.feverGauge + 0.15);
     if (save.feverGauge >= 100) startFever();
   }
   dropSound();
@@ -672,6 +678,7 @@ var parX = 0;
 addEventListener('pointermove', function(e){ parX = (e.clientX / innerWidth - 0.5) * 2; });
 addEventListener('resize', function(){
   camera.aspect = innerWidth/innerHeight;
+  camera.fov = fitFov();
   camera.updateProjectionMatrix();
   renderer.setSize(innerWidth, innerHeight);
 });
@@ -734,7 +741,13 @@ function animate(){
     }
     c.mesh.position.set(p.x, p.y, p.z);
     c.mesh.quaternion.set(c.body.quaternion.x, c.body.quaternion.y, c.body.quaternion.z, c.body.quaternion.w);
-    if (p.y < -2.2){
+    if (p.y < -0.6 && Math.abs(p.x) < 4.9 && p.z < -0.9 && p.z > -6.2){
+      // 上段の床をすり抜けたコインを台の上に戻す（消滅防止）
+      p.y = 1.35; c.body.velocity.set(0,0,0); c.body.angularVelocity.set(0,0,0); c.body.wakeUp();
+    } else if (p.y < -0.6 && Math.abs(p.x) < 4.6 && p.z >= -0.9 && p.z < 3.8){
+      // 下段の床をすり抜けたコインを台の上に戻す（消滅防止）
+      p.y = 0.35; c.body.velocity.set(0,0,0); c.body.angularVelocity.set(0,0,0); c.body.wakeUp();
+    } else if (p.y < -2.2){
       if (p.z > 3.4){
         // 手前から落ちた＝ゲット
         gainCoins(c.value);
@@ -762,9 +775,9 @@ function animate(){
     feverBar.style.width = Math.min(100, save.feverGauge) + '%';
   }
 
-  camera.position.x = camBase.x + parX * 0.6;
+  camera.position.x = camBase.x + parX * 0.35;
   camera.position.y = camBase.y + Math.sin(elapsed*0.5)*0.15;
-  camera.lookAt(0, -0.2, -0.9);
+  camera.lookAt(0, -0.3, -0.7);
   renderer.render(scene, camera);
 }
 refreshHud();
