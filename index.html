@@ -87,7 +87,7 @@
 
 <div id="feverText">🔥 フィーバー！ 🔥</div>
 <div id="toast"></div>
-<div id="version">v13</div>
+<div id="version">v14</div>
 <div id="hint">落としたい場所をタップ！奥のチェッカーを通るとスロットが回るよ<br>手前から落ちたらゲット、横から落ちたら没収だよ<br>ピンクコインは3枚分、銀コインは1枚分だよ。「自動投入」で連続投入もできるよ</div>
 
 <div class="controls">
@@ -303,6 +303,25 @@ var upPusherMesh = makePusher(0xff7043, 0xffd700, 1.55, 1.1);
 var lowPusherMesh = makePusher(0xec407a, 0x00e5ff, 0.5, 1.0);
 upPusherMesh.position.z = UP_PUSHER_Z;
 lowPusherMesh.position.z = LOW_PUSHER_Z;
+// 下段プッシャーの引き出し台: プッシャーが前に出ると段差（z=-0.9）との間に
+// 溝ができ、上段から落ちたコインが裏に入って挟まっていた。
+// 本体を後ろへ伸ばした台（上面y=1.0で上段の台と面一）で溝を常に塞ぐ。
+// 後端は最大振幅（Lv3＋ampBoost込みで前面z=1.77）でも z=-1.13 と
+// 段差より奥に残るため、隙間は開かない。台の上に落ちたコインは、
+// 後退時に台が引くことで前に残って下段の山へ落ちるか、上段の台へ戻る。
+var LOW_DRAWER_OFF = -1.45; // プッシャー中心から引き出し台中心のずれ
+var lowDrawerMesh = new THREE.Group();
+var lowDrawerPlate = new THREE.Mesh(new THREE.BoxGeometry(9.7, 0.96, 2.0),
+  new THREE.MeshStandardMaterial({color:0xc2185b, roughness:0.45, metalness:0.15,
+    emissive:0x880e4f, emissiveIntensity:0.22}));
+lowDrawerPlate.castShadow = true; lowDrawerPlate.receiveShadow = true;
+lowDrawerMesh.add(lowDrawerPlate);
+var lowDrawerStripe = new THREE.Mesh(new THREE.BoxGeometry(9.7, 0.05, 0.22),
+  new THREE.MeshStandardMaterial({color:0x00e5ff, emissive:0x00e5ff, emissiveIntensity:0.55, roughness:0.4}));
+lowDrawerStripe.position.set(0, 0.46, 0.8);
+lowDrawerMesh.add(lowDrawerStripe);
+lowDrawerMesh.position.set(0, 0.48, LOW_PUSHER_Z + LOW_DRAWER_OFF);
+scene.add(lowDrawerMesh);
 // プッシャーの棚板（動く床）。山の下に入って前後し、摩擦で山を運ぶ見た目。
 // 物理の搬送はメインループの shelfTransport() が担う（板自体はコインと衝突させない）
 function makeShelf(y, depth, color, stripe){
@@ -419,6 +438,12 @@ function makePusherBody(hy, y, z){
 }
 var upPusherBody = makePusherBody(0.55, 1.55, UP_PUSHER_Z);
 var lowPusherBody = makePusherBody(0.5, 0.5, LOW_PUSHER_Z);
+// 下段引き出し台の物理（見た目と一致させ、プッシャーと一緒に動く）。
+// 上面y=1.0は上段の台と面一で、溝に落ちるはずのコインを受け止める。
+var lowDrawerBody = new CANNON.Body({mass:0, material:floorMat, type:CANNON.Body.KINEMATIC});
+lowDrawerBody.addShape(new CANNON.Box(new CANNON.Vec3(4.85, 0.5, 1.0)));
+lowDrawerBody.position.set(0, 0.5, LOW_PUSHER_Z + LOW_DRAWER_OFF);
+world.addBody(lowDrawerBody);
 // 上段プッシャー背板の物理（見た目の急斜面と一致させ、プッシャーと一緒に動く）
 var upBackBody = new CANNON.Body({mass:0, material:floorMat, type:CANNON.Body.KINEMATIC});
 upBackBody.addShape(new CANNON.Box(new CANNON.Vec3(4.85, 0.05, 1.9)));
@@ -547,6 +572,9 @@ function removeCoin(coin){
       // 上段プッシャーの裏（後退しても前面が届かない奥）に保存されていたコインは、
       // プッシャーの可動域内へ戻して再び押し出されるようにする
       if (z < -4.7 && y <= 2.2){ z = -3.3; y = 1.35; }
+      // 下段プッシャーの裏（段差とプッシャーの間の溝）に保存されていた
+      // コインは、プッシャーの前へ戻して再び押し出されるようにする
+      if (y < 0.75 && z >= -0.95 && z < 0.2){ z = 0.85; y = 0.4; }
       var c = spawnCoin(x, y, z, kind);
       var q = new CANNON.Quaternion(
         isFinite(d.qx) ? d.qx : 0, isFinite(d.qy) ? d.qy : 0,
@@ -909,6 +937,9 @@ function stepPhysics(h){
   var lowZ = LOW_PUSHER_Z + Math.sin(phase + Math.PI) * lowAmp;
   lowPusherBody.velocity.set(0, 0, (lowZ - lowPusherBody.position.z) / h);
   lowPusherBody.position.z = lowZ;
+  // 引き出し台もプッシャーと一緒に動かす（裏の溝を常に塞ぐ）
+  lowDrawerBody.velocity.set(0, 0, lowPusherBody.velocity.z);
+  lowDrawerBody.position.z = lowZ + LOW_DRAWER_OFF;
   shelfTransport(h);
   // 眠らせている復元コインは、接触で起こされても wakeAt まで眠らせ直す
   for (var j = 0; j < coins.length; j++)
@@ -951,6 +982,7 @@ function animate(){
   upPusherMesh.position.z = upPusherBody.position.z;
   upBackMesh.position.z = upBackBody.position.z;
   lowPusherMesh.position.z = lowPusherBody.position.z;
+  lowDrawerMesh.position.z = lowDrawerBody.position.z;
   upShelfMesh.position.z = upPusherBody.position.z + UP_SHELF_OFF;
   lowShelfMesh.position.z = lowPusherBody.position.z + LOW_SHELF_OFF;
   // チェッカーの光る演出
@@ -983,6 +1015,11 @@ function animate(){
     // 万一上段プッシャーの裏の奥（後退しても届かない場所）に入ったら前に戻す
     if (p.y > 0.75 && p.y < 2.2 && p.z < -4.7){
       p.z = -3.3; p.y = 1.5;
+      c.body.velocity.set(0, 0, 0.5); c.body.angularVelocity.set(0,0,0); c.body.wakeUp();
+    }
+    // 万一下段プッシャーの裏（引き出し台の下・段差との間）に入ったら前に戻す
+    if (p.y < 0.85 && p.z >= -1.05 && p.z < lowPusherBody.position.z - 0.55){
+      p.z = lowPusherBody.position.z + 0.85; p.y = 0.55;
       c.body.velocity.set(0, 0, 0.5); c.body.angularVelocity.set(0,0,0); c.body.wakeUp();
     }
     c.mesh.position.set(p.x, p.y, p.z);
