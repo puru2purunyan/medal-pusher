@@ -19,6 +19,7 @@
   #totalBox{text-align:center;min-width:92px}
   #totalLabel{font-size:11px;color:#cfe3ff}
   #total{font-size:18px;font-weight:700}
+  #boardCount{font-size:11px;color:#ffe98a;margin-top:2px;white-space:nowrap}
   #feverWrap{position:absolute;top:calc(env(safe-area-inset-top,0px) + 86px);left:12px;right:12px;z-index:5;pointer-events:none}
   #feverLabel{font-size:12px;font-weight:700;text-shadow:0 1px 3px #000;display:flex;justify-content:space-between}
   #feverBarOuter{height:14px;background:rgba(0,0,0,.5);border:2px solid #fff;border-radius:999px;overflow:hidden}
@@ -66,6 +67,7 @@
   <div class="panel" id="totalBox">
     <div id="totalLabel">累計ゲット</div>
     <div id="total">0</div>
+    <div id="boardCount">盤上 0/220枚</div>
   </div>
 </div>
 
@@ -277,7 +279,11 @@ pusherBody.position.set(0, 0.63, -3.6);
 world.addBody(pusherBody);
 
 // ---------- コイン ----------
-var MAX_COINS = 130;
+var MAX_COINS = 220; // 盤上コイン上限（超えた分は価値を所持コインに返還する）
+var boardCountEl = document.getElementById('boardCount');
+function updateBoardCount(){
+  if (boardCountEl) boardCountEl.textContent = '盤上 ' + coins.length + '/' + MAX_COINS + '枚';
+}
 var coins = [];
 var coinGeo = new THREE.CylinderGeometry(0.42, 0.42, 0.13, 22);
 var bigCoinGeo = new THREE.CylinderGeometry(0.62, 0.62, 0.18, 26);
@@ -293,13 +299,38 @@ var shapeQuat = new CANNON.Quaternion();
 shapeQuat.setFromAxisAngle(new CANNON.Vec3(1,0,0), Math.PI/2);
 
 var coinSeq = 0;
+var refundPending = 0, refundTimer = null;
+function refundOverflow(coin){
+  // 上限超過で盤上から外すコインは、価値分を所持コインに戻して損をさせない
+  save.balance += coin.value;
+  refundPending += coin.value;
+  if (typeof balanceEl !== 'undefined' && balanceEl) refreshHud();
+  if (!boardReady) { refundPending = 0; return; }
+  if (refundTimer) clearTimeout(refundTimer);
+  refundTimer = setTimeout(function(){
+    refundTimer = null;
+    if (refundPending > 0)
+      toast('盤上がいっぱいのため' + refundPending + '枚を所持コインに戻したよ');
+    refundPending = 0;
+  }, 800);
+}
+function pickOverflowCoin(){
+  // できるだけ眠っている古いコインから外し、山への影響を小さくする
+  for (var i = 0; i < coins.length; i++)
+    if (coins[i].body.sleepState === 2) return coins[i];
+  return coins[0];
+}
 var boardSaveTimer = null;
 function scheduleBoardSave(){
   if (boardSaveTimer) return;
   boardSaveTimer = setTimeout(function(){ boardSaveTimer = null; persist(); }, 800);
 }
 function spawnCoin(x, y, z, kind){
-  if (coins.length >= MAX_COINS) removeCoin(coins[0]);
+  if (coins.length >= MAX_COINS){
+    var over = pickOverflowCoin();
+    refundOverflow(over);
+    removeCoin(over);
+  }
   kind = kind || (Math.random() < 0.12 ? 'pink' : (Math.random() < 0.55 ? 'gold' : 'silver'));
   var big = kind === 'big';
   var mesh = new THREE.Mesh(big ? bigCoinGeo : coinGeo, coinMats[kind]);
@@ -316,6 +347,7 @@ function spawnCoin(x, y, z, kind){
   var coin = {id:++coinSeq, mesh:mesh, body:body, kind:kind,
               value: big ? 10 : (kind === 'pink' ? 3 : 1), born:performance.now()};
   coins.push(coin);
+  updateBoardCount();
   scheduleBoardSave();
   return coin;
 }
@@ -324,6 +356,7 @@ function removeCoin(coin){
   if (i >= 0) coins.splice(i,1);
   scene.remove(coin.mesh);
   world.removeBody(coin.body);
+  updateBoardCount();
   scheduleBoardSave();
 }
 // 初期の山（保存された盤上があれば位置・向き・種類を復元、なければ従来の初期配置）
