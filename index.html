@@ -111,13 +111,29 @@
 var SAVE_KEY = 'medal-pusher-save-v1';
 var save = { balance:100, totalEarned:0, totalDropped:0, feverGauge:0,
              upgrades:{speed:0,power:0,fever:0,luck:0},
-             lastDaily:'', rescueAt:0 };
+             lastDaily:'', rescueAt:0, boardCoins:null, board:null };
 try {
   var raw = localStorage.getItem(SAVE_KEY);
   if (raw) { var p = JSON.parse(raw); for (var k in save) if (p[k] !== undefined) save[k] = p[k];
              if (p.upgrades) for (var u in save.upgrades) if (p.upgrades[u] !== undefined) save.upgrades[u] = p.upgrades[u]; }
 } catch(e){}
-function persist(){ try{ localStorage.setItem(SAVE_KEY, JSON.stringify(save)); }catch(e){} }
+var boardReady = false; // 盤上コインの初期配置が終わるまでは保存で上書きしない
+function round2(v){ return Math.round(v*100)/100; }
+function round3(v){ return Math.round(v*1000)/1000; }
+function persist(){
+  try{
+    if (boardReady && typeof coins !== 'undefined' && coins){
+      save.boardCoins = coins.length;
+      save.board = coins.map(function(c){
+        var p = c.body.position, q = c.body.quaternion;
+        return { x:round2(p.x), y:round2(p.y), z:round2(p.z),
+                 qx:round3(q.x), qy:round3(q.y), qz:round3(q.z), qw:round3(q.w),
+                 k:c.kind };
+      });
+    }
+    localStorage.setItem(SAVE_KEY, JSON.stringify(save));
+  }catch(e){}
+}
 
 // ---------- アップグレード定義 ----------
 var UPGRADES = [
@@ -277,6 +293,11 @@ var shapeQuat = new CANNON.Quaternion();
 shapeQuat.setFromAxisAngle(new CANNON.Vec3(1,0,0), Math.PI/2);
 
 var coinSeq = 0;
+var boardSaveTimer = null;
+function scheduleBoardSave(){
+  if (boardSaveTimer) return;
+  boardSaveTimer = setTimeout(function(){ boardSaveTimer = null; persist(); }, 800);
+}
 function spawnCoin(x, y, z, kind){
   if (coins.length >= MAX_COINS) removeCoin(coins[0]);
   kind = kind || (Math.random() < 0.12 ? 'pink' : (Math.random() < 0.55 ? 'gold' : 'silver'));
@@ -295,6 +316,7 @@ function spawnCoin(x, y, z, kind){
   var coin = {id:++coinSeq, mesh:mesh, body:body, kind:kind,
               value: big ? 10 : (kind === 'pink' ? 3 : 1), born:performance.now()};
   coins.push(coin);
+  scheduleBoardSave();
   return coin;
 }
 function removeCoin(coin){
@@ -302,16 +324,49 @@ function removeCoin(coin){
   if (i >= 0) coins.splice(i,1);
   scene.remove(coin.mesh);
   world.removeBody(coin.body);
+  scheduleBoardSave();
 }
-// 初期の山
+// 初期の山（保存された盤上があれば位置・向き・種類を復元、なければ従来の初期配置）
 (function initPile(){
-  for (var i=0;i<64;i++){
-    var x = (Math.random()-0.5) * 8.6;
-    var z = -2.6 + Math.random() * 5.6;
-    var y = 0.25 + Math.floor(i/16) * 0.32 + Math.random()*0.1;
-    spawnCoin(x, y, z);
+  function randomPile(n, normalOnly){
+    for (var i=0;i<n;i++){
+      var x = (Math.random()-0.5) * 8.6;
+      var z = -2.6 + Math.random() * 5.6;
+      var y = 0.25 + Math.floor(i/16) * 0.32 + Math.random()*0.1;
+      spawnCoin(x, y, z, normalOnly ? (Math.random() < 0.55 ? 'gold' : 'silver') : undefined);
+    }
   }
+  if (Array.isArray(save.board)){
+    // 位置保存からの復元（空配列なら盤上0枚のまま）
+    save.board.slice(0, MAX_COINS).forEach(function(d){
+      if (!d || !isFinite(d.x) || !isFinite(d.y) || !isFinite(d.z)) return;
+      var kind = coinMats[d.k] ? d.k : 'gold';
+      var c = spawnCoin(d.x, d.y, d.z, kind);
+      var q = new CANNON.Quaternion(
+        isFinite(d.qx) ? d.qx : 0, isFinite(d.qy) ? d.qy : 0,
+        isFinite(d.qz) ? d.qz : 0, isFinite(d.qw) ? d.qw : 1);
+      q.normalize();
+      c.body.quaternion.copy(q);
+      c.mesh.quaternion.set(q.x, q.y, q.z, q.w);
+      c.body.velocity.set(0,0,0);
+      c.body.angularVelocity.set(0,0,0);
+      // 台の上にあるコインは眠らせて、復元直後に山が崩れないようにする
+      // （空中にあるコインはそのまま落下させる）
+      if (d.y <= 2.2) c.body.sleep();
+    });
+  } else if (typeof save.boardCoins === 'number' && isFinite(save.boardCoins)){
+    // 枚数だけ保存されていた場合のフォールバック
+    randomPile(Math.max(0, Math.min(MAX_COINS, Math.floor(save.boardCoins))), true);
+  } else {
+    randomPile(64, false);
+  }
+  boardReady = true;
+  persist();
 })();
+// 盤上の状態を定期保存＋ページを離れるときに保存
+setInterval(persist, 3000);
+document.addEventListener('visibilitychange', function(){ if (document.hidden) persist(); });
+window.addEventListener('pagehide', persist);
 
 // ---------- ゲーム状態 ----------
 var feverUntil = 0, slotCounter = 0, slotSpinning = false;
